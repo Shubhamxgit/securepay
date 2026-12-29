@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SecurePay | Digital Banking</title>
+<link rel="stylesheet" href="/banking.css">
+<script type="module" src="/banking.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#dashboard" aria-label="SecurePay home"><span class="mark">S</span><span>SecurePay<small>Digital Banking</small></span></a>
+  <div class="topright"><span class="demo">Simulation</span><button id="notice" class="icon" aria-label="Notifications"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0"/></svg></button><span class="avatar">AS</span><span class="person">Ananya Sharma<small>Personal banking</small></span></div>
+</header>
+<nav class="nav" aria-label="Main navigation">
+  <a href="#dashboard">Overview</a><a href="#accounts">Accounts</a><a href="#pay">Payments</a><a href="#beneficiaries">Beneficiaries</a><a href="#history">Transaction history</a><a href="#admin">Operations</a>
+</nav>
+<main id="main">Loading wallet…</main>
+<footer>SecurePay · Academic simulation <span>All balances and transactions are fictional.</span></footer>
+<dialog id="receipt" aria-label="Payment receipt"><div class="receipt-body"></div><form method="dialog"><button class="primary">Close</button></form></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

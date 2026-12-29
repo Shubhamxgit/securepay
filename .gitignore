@@ -31,3 +31,17 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Local demo database
+/data/
+
+
+.env
+.env.*
+*.log
+*.pem
+*.key
+*.p12
+*.jks
+node_modules/
+.DS_Store

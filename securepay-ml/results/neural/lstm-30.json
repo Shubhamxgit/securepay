@@ -1,0 +1,34 @@
+{
+  "kind": "lstm",
+  "length": 30,
+  "training_rows": 20000,
+  "train_limit": 20000,
+  "epochs": 1,
+  "selection_ap": 0.006500888865113944,
+  "probability_ok": true,
+  "test": {
+    "precision": 0.04979384712971773,
+    "recall": 0.04941768964431854,
+    "f1": 0.04960505529225909,
+    "confusion_matrix": [
+      [
+        348470,
+        2996
+      ],
+      [
+        3020,
+        157
+      ]
+    ],
+    "average_precision": 0.020885906591682595,
+    "pr_auc": 0.020818325637920358,
+    "roc_auc": 0.6315384518442624,
+    "false_positive_rate": 0.008524295379922952,
+    "false_negative_rate": 0.9505823103556814,
+    "alerts_per_1000": 8.890630859766018,
+    "legitimate_hold_rate": 0.008524295379922952,
+    "fraud_amount_missed": 336808.06,
+    "brier": 0.008865073218300427,
+    "log_loss": 0.05004887902309954
+  }
+}

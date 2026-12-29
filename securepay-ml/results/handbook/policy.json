@@ -1,0 +1,37 @@
+{
+  "policy": {
+    "verify": 0.022155487863565845,
+    "hold": 0.3433988690949474,
+    "reject": 0.992033976444467
+  },
+  "budget_per_1000": 10,
+  "hold_fraction": 0.3,
+  "reject_fraction": 0.05,
+  "test": {
+    "APPROVED": {
+      "count": 351390,
+      "legitimate": 349299,
+      "fraud": 2091
+    },
+    "VERIFY": {
+      "count": 2228,
+      "legitimate": 2094,
+      "fraud": 134
+    },
+    "ON_HOLD": {
+      "count": 865,
+      "legitimate": 73,
+      "fraud": 792
+    },
+    "REJECTED": {
+      "count": 160,
+      "legitimate": 0,
+      "fraud": 160
+    }
+  },
+  "rates": {
+    "legitimate_hold_rate": 0.00020770145618637364,
+    "legitimate_reject_rate": 0.0,
+    "legitimate_review_rate": 0.006165603500765365
+  }
+}

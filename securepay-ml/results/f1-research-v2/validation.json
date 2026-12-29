@@ -1,0 +1,70 @@
+{
+  "train_days": [
+    14,
+    79
+  ],
+  "validation_days": [
+    80,
+    99
+  ],
+  "candidates": [
+    {
+      "rows": 191890,
+      "fraud": 1762,
+      "threshold": 0.19116714596748352,
+      "f1": 0.49148418491484186,
+      "precision": 0.8607954545454546,
+      "recall": 0.3439273552780931,
+      "alerts_per_1000": 3.6687685653238833,
+      "average_precision": 0.37277549490032286,
+      "confusion": {
+        "tn": 190030,
+        "fp": 98,
+        "fn": 1156,
+        "tp": 606
+      },
+      "name": "extremes",
+      "best_iteration": 153,
+      "weight": 1
+    },
+    {
+      "rows": 191890,
+      "fraud": 1762,
+      "threshold": 0.21791966259479523,
+      "f1": 0.49263502454991814,
+      "precision": 0.8826979472140762,
+      "recall": 0.3416572077185017,
+      "alerts_per_1000": 3.5541195476575123,
+      "average_precision": 0.37790066240567566,
+      "confusion": {
+        "tn": 190048,
+        "fp": 80,
+        "fn": 1160,
+        "tp": 602
+      },
+      "name": "extremes_terminal",
+      "best_iteration": 172,
+      "weight": 1
+    },
+    {
+      "rows": 191890,
+      "fraud": 1762,
+      "threshold": 0.6715375781059265,
+      "f1": 0.49417637271214643,
+      "precision": 0.9252336448598131,
+      "recall": 0.337116912599319,
+      "alerts_per_1000": 3.3456667882641096,
+      "average_precision": 0.38047701218158947,
+      "confusion": {
+        "tn": 190080,
+        "fp": 48,
+        "fn": 1168,
+        "tp": 594
+      },
+      "name": "extremes_weighted",
+      "best_iteration": 191,
+      "weight": 8
+    }
+  ],
+  "selected": "extremes_weighted"
+}

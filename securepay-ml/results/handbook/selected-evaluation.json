@@ -1,0 +1,158 @@
+{
+  "model_version": "securepay-behaviour-v2-handbook-B-xgboost-original-ef3de0bf9a-891a6495",
+  "calibration_accepted": true,
+  "test": {
+    "precision": 0.3338456809099293,
+    "recall": 0.34183191690273845,
+    "f1": 0.33779160186625196,
+    "confusion_matrix": [
+      [
+        349299,
+        2167
+      ],
+      [
+        2091,
+        1086
+      ]
+    ],
+    "average_precision": 0.34441426503893974,
+    "pr_auc": 0.3444054889341212,
+    "roc_auc": 0.6719260887058967,
+    "false_positive_rate": 0.006165603500765365,
+    "false_negative_rate": 0.6581680830972616,
+    "alerts_per_1000": 9.172604562898465,
+    "fraud_amount_missed": 109736.69,
+    "brier": 0.0063298563295443085,
+    "log_loss": 0.038434562383503866,
+    "legitimate_alert_rate": 0.006165603500765365,
+    "legitimate_hold_rate": 0.00020770145618637364,
+    "cold_start": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "confusion_matrix": [
+        [
+          3,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "average_precision": null,
+      "pr_auc": null,
+      "roc_auc": null,
+      "false_positive_rate": 0.0,
+      "false_negative_rate": 0.0,
+      "alerts_per_1000": 0.0,
+      "legitimate_hold_rate": 0.0,
+      "fraud_amount_missed": null,
+      "brier": 0.00018825331483816486,
+      "log_loss": 0.01273226673417826
+    },
+    "scenario": {
+      "0": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "confusion_matrix": [
+          [
+            349299,
+            2167
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "average_precision": null,
+        "pr_auc": null,
+        "roc_auc": null,
+        "false_positive_rate": 0.006165603500765365,
+        "false_negative_rate": 0.0,
+        "alerts_per_1000": 6.165603500765365,
+        "legitimate_hold_rate": 0.006165603500765365,
+        "fraud_amount_missed": null,
+        "brier": 0.00012454001982038432,
+        "log_loss": 0.005896177286702218
+      },
+      "1": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "confusion_matrix": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            186
+          ]
+        ],
+        "average_precision": null,
+        "pr_auc": null,
+        "roc_auc": null,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.0,
+        "alerts_per_1000": 1000.0,
+        "legitimate_hold_rate": 0.0,
+        "fraud_amount_missed": null,
+        "brier": 0.13732222493610002,
+        "log_loss": 0.4149144032777189
+      },
+      "2": {
+        "precision": 1.0,
+        "recall": 0.007389162561576354,
+        "f1": 0.014669926650366748,
+        "confusion_matrix": [
+          [
+            0,
+            0
+          ],
+          [
+            2015,
+            15
+          ]
+        ],
+        "average_precision": null,
+        "pr_auc": null,
+        "roc_auc": null,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.9926108374384236,
+        "alerts_per_1000": 7.389162561576354,
+        "legitimate_hold_rate": 0.0,
+        "fraud_amount_missed": null,
+        "brier": 0.9881967681059526,
+        "log_loss": 5.324264133479594
+      },
+      "3": {
+        "precision": 1.0,
+        "recall": 0.9209157127991675,
+        "f1": 0.9588299024918743,
+        "confusion_matrix": [
+          [
+            0,
+            0
+          ],
+          [
+            76,
+            885
+          ]
+        ],
+        "average_precision": null,
+        "pr_auc": null,
+        "roc_auc": null,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.07908428720083246,
+        "alerts_per_1000": 920.9157127991675,
+        "legitimate_hold_rate": 0.0,
+        "fraud_amount_missed": null,
+        "brier": 0.17636449800124093,
+        "log_loss": 0.7001169522909987
+      }
+    },
+    "inference_ms_per_row": 13.270995000002586
+  }
+}

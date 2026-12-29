@@ -1,0 +1,8 @@
+{
+  "model": "securepay-behaviour-v2-handbook-B-xgboost-original-ef3de0bf9a-891a6495",
+  "requests": 100,
+  "p50_ms": 57.34095,
+  "p95_ms": 68.57458,
+  "mean_ms": 57.639616,
+  "scope": "In-process FastAPI HTTP stack, validation, scoring and explanations. Excludes network and Java."
+}

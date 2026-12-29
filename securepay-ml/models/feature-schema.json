@@ -1,0 +1,40 @@
+{
+  "columns": [
+    "log_amount",
+    "hour_sin",
+    "hour_cos",
+    "day_sin",
+    "day_cos",
+    "log_history",
+    "log_mean",
+    "log_median",
+    "log_std",
+    "log_mad",
+    "log_mean_ratio",
+    "log_median_ratio",
+    "log_gap",
+    "count10m",
+    "count1h",
+    "count24h",
+    "count7d",
+    "count30d",
+    "log_total",
+    "log_total24h",
+    "log_total7d",
+    "log_total30d",
+    "unusual_hour",
+    "cold_start",
+    "missing_history",
+    "missing_intraday"
+  ],
+  "feature_version": "wallet-v2",
+  "model_version": "securepay-behaviour-v2-handbook-B-xgboost-original-ef3de0bf9a-891a6495",
+  "probability_ok": true,
+  "threshold": 0.022155487863565845,
+  "dataset": "handbook",
+  "policy": {
+    "verify": 0.022155487863565845,
+    "hold": 0.3433988690949474,
+    "reject": 0.992033976444467
+  }
+}

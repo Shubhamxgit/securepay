@@ -1,0 +1,34 @@
+{
+  "kind": "cnn",
+  "length": 30,
+  "training_rows": 20000,
+  "train_limit": 20000,
+  "epochs": 1,
+  "selection_ap": 0.006361763237454361,
+  "probability_ok": true,
+  "test": {
+    "precision": 0.04055727554179567,
+    "recall": 0.04123386842933585,
+    "f1": 0.04089277352895271,
+    "confusion_matrix": [
+      [
+        348367,
+        3099
+      ],
+      [
+        3046,
+        131
+      ]
+    ],
+    "average_precision": 0.020999110634590708,
+    "pr_auc": 0.020935358669325388,
+    "roc_auc": 0.6366792870012312,
+    "false_positive_rate": 0.008817353598925643,
+    "false_negative_rate": 0.9587661315706641,
+    "alerts_per_1000": 9.107750611178002,
+    "legitimate_hold_rate": 0.008817353598925643,
+    "fraud_amount_missed": 347633.4,
+    "brier": 0.008859631447775643,
+    "log_loss": 0.049872924162046216
+  }
+}

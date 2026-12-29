@@ -1,0 +1,34 @@
+{
+  "kind": "gru",
+  "length": 30,
+  "training_rows": 20000,
+  "train_limit": 20000,
+  "epochs": 1,
+  "selection_ap": 0.006685430295490274,
+  "probability_ok": true,
+  "test": {
+    "precision": 0.028364514182257092,
+    "recall": 0.029587661315706643,
+    "f1": 0.028963179787397937,
+    "confusion_matrix": [
+      [
+        348246,
+        3220
+      ],
+      [
+        3083,
+        94
+      ]
+    ],
+    "average_precision": 0.015566176965863834,
+    "pr_auc": 0.015511165708716041,
+    "roc_auc": 0.604704622156562,
+    "false_positive_rate": 0.009161625875618125,
+    "false_negative_rate": 0.9704123386842933,
+    "alerts_per_1000": 9.344608521809256,
+    "legitimate_hold_rate": 0.009161625875618125,
+    "fraud_amount_missed": 367020.45999999996,
+    "brier": 0.008872453851212124,
+    "log_loss": 0.0505367154301716
+  }
+}

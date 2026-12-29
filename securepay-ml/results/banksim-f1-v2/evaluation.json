@@ -1,0 +1,40 @@
+{
+  "selected": "both",
+  "threshold_selected_on": "days 80\u201399",
+  "benchmark_previously_explored": true,
+  "serving_status": "BankSim research only",
+  "results": {
+    "holdout_100_119": {
+      "rows": 70154,
+      "fraud": 800,
+      "threshold": 0.4298090934753418,
+      "f1": 0.8713259307642064,
+      "precision": 0.9124487004103967,
+      "recall": 0.83375,
+      "alerts_per_1000": 10.419933289619978,
+      "average_precision": 0.9301438259278338,
+      "confusion": {
+        "tn": 69290,
+        "fp": 64,
+        "fn": 133,
+        "tp": 667
+      }
+    },
+    "later_144_179": {
+      "rows": 133231,
+      "fraud": 1440,
+      "threshold": 0.4298090934753418,
+      "f1": 0.8808327351040919,
+      "precision": 0.9115898959881129,
+      "recall": 0.8520833333333333,
+      "alerts_per_1000": 10.102753863590305,
+      "average_precision": 0.9433069037767101,
+      "confusion": {
+        "tn": 131672,
+        "fp": 119,
+        "fn": 213,
+        "tp": 1227
+      }
+    }
+  }
+}

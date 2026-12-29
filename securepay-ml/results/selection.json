@@ -1,0 +1,10 @@
+{
+  "candidate": "handbook-B-xgboost-original-ef3de0bf9a-891a6495",
+  "source": "securepay-ml\\results\\handbook",
+  "group": "B",
+  "calibration_accepted": true,
+  "validation_recall": 0.36791890280262374,
+  "validation_ap": 0.36680894726046587,
+  "validation_latency_ms_per_row": 0.005412904609683058,
+  "rule": "calibration gate, validation recall at budget, AP, latency"
+}

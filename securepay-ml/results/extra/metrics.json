@@ -1,0 +1,165 @@
+{
+  "dataset": "handbook",
+  "sha256": "ef3de0bf9a4795b85b9a2b7bd3fc194bb05caf571b11314cf6f7679eeef8d2ea",
+  "code_hash": "b6a08e0bd0396c9c97f0ac5f1f8ac251743a6849171a60998927c10449526bed",
+  "seed": 42,
+  "budget_per_1000": 10,
+  "selected_group": "C",
+  "selection": "validation recall at budget, AP, then latency",
+  "test": {
+    "C": {
+      "precision": 0.247777524504217,
+      "recall": 0.34214667925716086,
+      "f1": 0.28741406663141195,
+      "confusion_matrix": [
+        [
+          348166,
+          3300
+        ],
+        [
+          2090,
+          1087
+        ]
+      ],
+      "average_precision": 0.3426443489106711,
+      "pr_auc": 0.34263592903645224,
+      "roc_auc": 0.6794027675161145,
+      "false_positive_rate": 0.009389243909794972,
+      "false_negative_rate": 0.6578533207428392,
+      "alerts_per_1000": 12.3701863564204,
+      "legitimate_hold_rate": 0.009389243909794972,
+      "fraud_amount_missed": 110440.95999999999,
+      "brier": 0.006332075660741529,
+      "log_loss": 0.03850713902298373,
+      "calibration_accepted": true,
+      "cold_start": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "confusion_matrix": [
+          [
+            3,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "average_precision": null,
+        "pr_auc": null,
+        "roc_auc": null,
+        "false_positive_rate": 0.0,
+        "false_negative_rate": 0.0,
+        "alerts_per_1000": 0.0,
+        "legitimate_hold_rate": 0.0,
+        "fraud_amount_missed": null,
+        "brier": 0.0001331126352898486,
+        "log_loss": 0.01067699674869467
+      },
+      "scenario": {
+        "0": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "confusion_matrix": [
+            [
+              348166,
+              3300
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "average_precision": null,
+          "pr_auc": null,
+          "roc_auc": null,
+          "false_positive_rate": 0.009389243909794972,
+          "false_negative_rate": 0.0,
+          "alerts_per_1000": 9.389243909794972,
+          "legitimate_hold_rate": 0.009389243909794972,
+          "fraud_amount_missed": null,
+          "brier": 0.00019442721278183916,
+          "log_loss": 0.006830060985323108
+        },
+        "1": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "confusion_matrix": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              186
+            ]
+          ],
+          "average_precision": null,
+          "pr_auc": null,
+          "roc_auc": null,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 0.0,
+          "alerts_per_1000": 1000.0,
+          "legitimate_hold_rate": 0.0,
+          "fraud_amount_missed": null,
+          "brier": 0.11464824110731614,
+          "log_loss": 0.35770169435154614
+        },
+        "2": {
+          "precision": 1.0,
+          "recall": 0.008866995073891626,
+          "f1": 0.017578125,
+          "confusion_matrix": [
+            [
+              0,
+              0
+            ],
+            [
+              2012,
+              18
+            ]
+          ],
+          "average_precision": null,
+          "pr_auc": null,
+          "roc_auc": null,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 0.9911330049261083,
+          "alerts_per_1000": 8.866995073891626,
+          "legitimate_hold_rate": 0.0,
+          "fraud_amount_missed": null,
+          "brier": 0.986510570943225,
+          "log_loss": 5.212651185819105
+        },
+        "3": {
+          "precision": 1.0,
+          "recall": 0.918834547346514,
+          "f1": 0.9577006507592191,
+          "confusion_matrix": [
+            [
+              0,
+              0
+            ],
+            [
+              78,
+              883
+            ]
+          ],
+          "average_precision": null,
+          "pr_auc": null,
+          "roc_auc": null,
+          "false_positive_rate": 0.0,
+          "false_negative_rate": 0.08116545265348596,
+          "alerts_per_1000": 918.834547346514,
+          "legitimate_hold_rate": 0.0,
+          "fraud_amount_missed": null,
+          "brier": 0.15957411230392093,
+          "log_loss": 0.632194243390507
+        }
+      },
+      "inference_ms_per_row": 112.09424700000454
+    }
+  }
+}

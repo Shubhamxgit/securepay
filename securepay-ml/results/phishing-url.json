@@ -1,0 +1,29 @@
+{
+  "mode": "url",
+  "test": {
+    "precision": 0.9989657210401891,
+    "recall": 0.9864792568454842,
+    "f1": 0.9926832252538847,
+    "confusion_matrix": [
+      [
+        27001,
+        21
+      ],
+      [
+        278,
+        20283
+      ]
+    ],
+    "average_precision": 0.9971304439589441,
+    "pr_auc": 0.9971665492324446,
+    "roc_auc": 0.9962369330883765,
+    "false_positive_rate": 0.0007771445488860928,
+    "false_negative_rate": 0.01352074315451583,
+    "alerts_per_1000": 426.70701721202954,
+    "legitimate_hold_rate": 0.0007771445488860928,
+    "fraud_amount_missed": null,
+    "brier": 0.005831675930350182,
+    "log_loss": 0.030314039750936855
+  },
+  "note": "Separate phishing assessment. No transaction score fusion."
+}

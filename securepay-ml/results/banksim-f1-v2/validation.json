@@ -1,0 +1,67 @@
+{
+  "train_days": [
+    14,
+    79
+  ],
+  "validation_days": [
+    80,
+    99
+  ],
+  "candidates": [
+    {
+      "rows": 67893,
+      "fraud": 800,
+      "threshold": 0.3887130618095398,
+      "f1": 0.8272727272727273,
+      "precision": 0.8608108108108108,
+      "recall": 0.79625,
+      "alerts_per_1000": 10.899503630713033,
+      "average_precision": 0.8951014179048693,
+      "confusion": {
+        "tn": 66990,
+        "fp": 103,
+        "fn": 163,
+        "tp": 637
+      },
+      "name": "extremes",
+      "best_iteration": 175
+    },
+    {
+      "rows": 67893,
+      "fraud": 800,
+      "threshold": 0.5222017765045166,
+      "f1": 0.8881664499349805,
+      "precision": 0.9254742547425474,
+      "recall": 0.85375,
+      "alerts_per_1000": 10.870045512792188,
+      "average_precision": 0.9480100794507562,
+      "confusion": {
+        "tn": 67038,
+        "fp": 55,
+        "fn": 117,
+        "tp": 683
+      },
+      "name": "merchant",
+      "best_iteration": 195
+    },
+    {
+      "rows": 67893,
+      "fraud": 800,
+      "threshold": 0.4298090934753418,
+      "f1": 0.8910133843212237,
+      "precision": 0.9089726918075423,
+      "recall": 0.87375,
+      "alerts_per_1000": 11.3266463405653,
+      "average_precision": 0.9494223289891144,
+      "confusion": {
+        "tn": 67023,
+        "fp": 70,
+        "fn": 101,
+        "tp": 699
+      },
+      "name": "both",
+      "best_iteration": 228
+    }
+  ],
+  "selected": "both"
+}

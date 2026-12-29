@@ -1,0 +1,1 @@
+-r ../../fraud-service/requirements.txt

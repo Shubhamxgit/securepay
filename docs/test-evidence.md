@@ -1,29 +1,30 @@
-# Test evidence
+# Verification · 29 December 2026
 
-## 29 December 2026
-
-| Check | Result |
+| Environment and check | Observed result |
 | --- | --- |
-| Java compilation and package | Passed |
-| Maven test suite | 11 passed, 0 failures, 0 errors |
-| Node formatting tests | 2 passed |
-| JavaScript syntax check | Passed |
-| Persistence integration | Passed on H2 |
-| HTTP integration | Passed on H2, including dashboard, account and beneficiary creation, duplicate beneficiary handling, payment, receipt, history and notification |
-| Browser check | Chromium verified account selection, insufficient funds, double submit, receipt and 360 px viewport widths across seven views |
-| Standalone demo profile | Started successfully with file-backed H2 |
-| PostgreSQL integration | Unverified, local test connections failed |
+| Java 21, Maven wrapper 3.9.16, Spring Boot 4.1.1 | Offline verify and executable JAR build passed. 13 tests, zero failures, errors or skips. Includes legacy tests plus registration hash storage, anonymous legacy denial and signed expired JWT rejection. |
+| Node 22 | Two currency tests and JavaScript syntax passed. |
+| PostgreSQL 17, Flyway, isolated Compose stack | Two HTTP integration scenarios passed. Covered invalid auth, role escalation, cross-user denial, amount validation, six duplicate requests, key conflict, four decisions, audit, private receipts, duplicate review, notices and concurrent overspending. |
+| Chromium | Signed in, submitted ₹250, ₹5,000, ₹20,000 and ₹50,000, confirmed, approved as reviewer, checked audit and registered on mobile. Six customer pages fit a 360 px viewport. |
+| Notification fault injection | Temporary PostgreSQL trigger in disposable QA blocked delivery updates. ₹30 remained settled at ₹99,970 sender balance. Zero visible notices during failure became one after recovery. |
+| Persistent Compose | Dashboard returned 200. Verified both local roles, Savings ₹100,000 and Everyday ₹12,400, empty history and review queue, V1 and V2 successful. |
 
-## Commands
+## Reproduce
 
-```powershell
-.\mvnw.cmd test
-.\mvnw.cmd package
-node --test ui-tests/wallet.test.mjs
+Run from the project directory. The first build needs network access. The automated PostgreSQL test writes synthetic records. Use only a disposable database. Stop the presentation stack first if using the same host port, then use an independent project with a new volume. Keep its generated credentials until done. Do not point the tests at shared data.
+
+~~~powershell
+.\mvnw.cmd verify
 node --check src/main/resources/static/banking.js
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=demo"
-```
+node --test ui-tests/wallet.test.mjs
+$env:DB_PASSWORD = [guid]::NewGuid().ToString()
+$env:REVIEW_PASSWORD = [guid]::NewGuid().ToString()
+$env:DEMO_PASSWORD = [guid]::NewGuid().ToString()
+$env:SECUREPAY_TEST_URL = "http://127.0.0.1:8082"
+docker compose -p securepay-check up -d --build
+# Wait for /api/health to report UP
+node --test ui-tests/ledger.test.mjs
+docker compose -p securepay-check stop
+~~~
 
-The packaged presentation JAR ran on Java 21 with in-memory H2. Two rapid form submissions created one payment. The declined-payment regression test checks that accounts, notices and ledger remain unchanged. The browser check measured horizontal overflow at 360 px. It did not exercise every mobile interaction.
-
-Docker Desktop was offline. The image build and startup check are configured in CI and remain unverified, as do PostgreSQL-specific behavior and concurrent requests.
+Browser and fault checks were separate local exercises. The hosted workflow is configured but has no verified remote result for this milestone. No real payment, penetration, performance or model evaluation was conducted.

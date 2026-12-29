@@ -11,7 +11,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import static org.junit.jupiter.api.Assertions.*;
 @TestExecutionListeners(DependencyInjectionTestExecutionListener.class)
-@ActiveProfiles("test")
+@ActiveProfiles({"test","legacy-test"})
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties={"spring.datasource.url=jdbc:h2:mem:securepay_http;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver","spring.datasource.username=sa","spring.datasource.password="})

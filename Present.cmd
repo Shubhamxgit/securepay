@@ -1,4 +1,4 @@
 @echo off
 cd /d "%~dp0"
-call mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=presentation"
-if errorlevel 1 pause
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0setup.ps1"
+pause

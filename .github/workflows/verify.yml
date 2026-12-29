@@ -18,8 +18,12 @@ jobs:
       - run: node --check src/main/resources/static/banking.js
       - run: node --test ui-tests/wallet.test.mjs
       - run: sh mvnw -B verify
-      - run: docker build -t securepay .
-      - name: Check container startup
+      - name: Run PostgreSQL integration checks
         run: |
-          docker run -d --name demo -p 127.0.0.1:8080:8080 securepay
-          curl --fail --retry 20 --retry-delay 3 --retry-all-errors http://127.0.0.1:8080/api/demo/accounts | grep SP100284
+          export DB_PASSWORD=$(openssl rand -hex 24)
+          export DEMO_PASSWORD=$(openssl rand -hex 24)
+          export REVIEW_PASSWORD=$(openssl rand -hex 24)
+          export SECUREPAY_TEST_URL=http://127.0.0.1:8082
+          docker compose up -d --build
+          curl -fsS --retry 35 --retry-delay 3 --retry-all-errors "$SECUREPAY_TEST_URL/api/health" | grep UP
+          node --test ui-tests/ledger.test.mjs

@@ -42,3 +42,20 @@ td:nth-child(3){display:none}
 td:last-child{text-align:right}
 .secondary{padding:5px 10px}
 }
+.welcome{display:grid;grid-template-columns:1.25fr 1fr;gap:24px;max-width:1040px;margin:7vh auto}
+.welcome .card{padding:clamp(24px,4vw,56px);display:flex;flex-direction:column;justify-content:center}
+.welcome h1{font-size:clamp(32px,3.2vw,50px);letter-spacing:-1.6px;line-height:1.1;margin-top:30px}
+.welcome .balance p{line-height:1.65;color:#def1ff;font-size:17px}
+.welcome .eyebrow,.paths{color:#a3f4df}
+.paths{margin-top:38px;font-weight:650}
+.card p{line-height:1.5}
+.pill.COMPLETED{background:#e0f8ef;color:#075346}
+.pill.REJECTED,#issue{color:#962828}
+.pill.REJECTED{background:#fbe6e6}
+.pill.VERIFY{background:#e5eefc;color:#24497e}
+.person{max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog form{margin-top:12px}
+dialog{max-height:90vh}
+#toast{z-index:5}
+@media(max-width:850px){.welcome{display:block;margin:0 auto}.welcome h1{margin-top:14px}.paths{margin-top:8px}.welcome .balance p{font-size:14px}.welcome .card{padding:20px}}
+@media(max-width:620px){td:nth-child(3){display:block;grid-row:3;grid-column:1}td:last-child{grid-row:2;grid-column:2}td:nth-child(4){grid-column:2;grid-row:1}.demo{display:none}.card{padding:16px}.item{font-size:14px}}

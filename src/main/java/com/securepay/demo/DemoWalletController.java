@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 @RestController
 @RequestMapping("/api/demo")
+@org.springframework.boot.autoconfigure.condition.ConditionalOnClass(name="org.junit.jupiter.api.Test")
+@org.springframework.context.annotation.Profile("legacy-test")
 public class DemoWalletController {
     private final WalletAccountRepository accounts;
     private final BeneficiaryRepository beneficiaries;

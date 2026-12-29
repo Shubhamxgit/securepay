@@ -45,3 +45,8 @@ build/
 *.jks
 node_modules/
 .DS_Store
+
+*.local.txt
+.venv/
+__pycache__/
+*.pyc

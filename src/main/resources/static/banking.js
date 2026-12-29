@@ -1,100 +1,193 @@
 import {money} from "./wallet.mjs";
-let data={accounts:[],beneficiaries:[],transactions:[]};
-async function api(path, body) {
-  const response=await fetch("/api/demo/"+path, body===undefined ? {} : {
-    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)
-  });
-  if(!response.ok) {
-    const error=await response.json().catch(()=>({}));
-    throw Error(error.message || "Unable to complete the request.");
+const $=s=>document.querySelector(s);
+const main=$("#main"), dialog=$("#receipt");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const date=s=>new Date(s).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});
+let token=sessionStorage.getItem("jwt"), user, accounts=[], contacts=[], rows=[], version=0, timer;
+const admin=()=>user?.role==="ADMIN";
+const title=(h,sub)=>`<h1>${esc(h)}</h1><p class="sub">${esc(sub)}</p>`;
+const button=(text)=>`<button class="primary">${text}</button>`;
+const nameInput=`<label>Name<input name="name" required maxlength="80"></label>`;
+const empty=text=>`<p class="empty">${text}</p>`;
+function notify(text){
+  $("#toast").textContent=text;
+  clearTimeout(timer);timer=setTimeout(()=>$("#toast").textContent="",5000);
+}
+function logout(){
+  token=user=null;sessionStorage.removeItem("jwt");dialog.close();location.hash="login";render();
+}
+$("#logout").onclick=logout;
+async function api(path,body,method=body?"POST":"GET",key){
+  const headers={"Content-Type":"application/json"};
+  if(token) headers.Authorization="Bearer "+token;
+  if(key) headers["Idempotency-Key"]=key;
+  const response=await fetch("/api/"+path,{headers,method,body:JSON.stringify(body)});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok){
+    if(response.status===401 && token) logout();
+    const error=Error(result.message || (response.status===401?"Sign in again.":"Request could not be completed."));
+    error.status=response.status;
+    throw error;
   }
-  return response.json();
+  return result;
 }
-async function refresh() {
-  const [accounts, beneficiaries, payments]=await Promise.all([api("accounts"),api("beneficiaries"),api("payments")]);
-  data={accounts:accounts.map(a=>({id:a.reference,name:a.name,balance:a.balance})),
-    beneficiaries:beneficiaries.map(b=>({id:b.reference,reference:b.reference,name:b.name})),
-    transactions:payments.map(t=>({id:t.id,date:t.createdAt.slice(0,10),name:t.beneficiaryName,amount:t.amount,type:"Debit",account:t.accountReference}))};
-}
-const main = document.querySelector("#main");
-const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const title = (eyebrow, heading, sub) => `<div class="eyebrow">${eyebrow}</div><h1>${heading}</h1><p class="sub">${sub}</p>`;
-const table = rows => rows.length ? `<div class="tablewrap"><table><thead><tr><th>Date</th><th>Particulars</th><th>Type</th><th class="money">Amount</th><th>Receipt</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${esc(t.date)}</td><td>${esc(t.name)}</td><td><span class="pill">${esc(t.type)}</span></td><td class="money">${money(t.amount)}</td><td><button class="secondary" data-payment="${esc(t.id)}">Details</button></td></tr>`).join("")}</tbody></table></div>` : '<p class="empty">No matching payments. <a href="#pay">Make a payment</a></p>';
-const option = (id, label) => `<option value="${esc(id)}">${esc(label)}</option>`;
-const accountOptions = () => data.accounts.map(a=>option(a.id,a.name+" · "+a.id+" · "+money(a.balance))).join("");
-const beneficiaryOptions = () => data.beneficiaries.map(b=>option(b.id,b.name+" · "+b.id)).join("");
-let toastTimer;
-function toast(message) {
-  const el=document.querySelector("#toast"); el.textContent=message;
-  clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.textContent="",3500);
-}
-let saving = false;
-function bindForm(id, path, payload, message) {
-  const form = document.getElementById(id);
-  form.onsubmit = async event => {
-    event.preventDefault();
-    if (saving) return;
-    saving = true;
-    const button = form.querySelector("button");
-    button.disabled = true;
-    try {
-      await api(path, payload(new FormData(form)));
-    } catch (error) {
-      toast(error instanceof TypeError ? "Connection lost. Reload and check activity before retrying." : error.message);
-      saving = false;
-      button.disabled = false;
-      return;
-    }
-    try {
-      await refresh();
-      if (id === "payment" && form.isConnected) location.hash = "history";
-      render();
-      toast(message);
-    } catch {
-      main.innerHTML = '<div class="note">Saved successfully. Reload to see the updated wallet.</div>';
-    } finally {
-      saving = false;
+function bind(id,handler){
+  const form=$(id);
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(form.classList.contains("busy"))return;
+    const data=Object.fromEntries(new FormData(form));
+    form.classList.add("busy");
+    form.querySelectorAll("button").forEach(b=>b.disabled=true);
+    try{await handler(data,e.submitter?.value)}
+    catch(error){
+      const message=error.status?error.message:"Connection interrupted. Check history before retrying.";
+      if(dialog.open) $("#issue").textContent=message;else notify(message);
+    }finally{
+      form.classList.remove("busy");
+      form.querySelectorAll("button").forEach(b=>b.disabled=false);
     }
   };
 }
-function render() {
-  const page=location.hash.slice(1).split("?")[0]||"dashboard";
-  document.querySelectorAll(".nav a").forEach(a=>{a.classList.toggle("active",a.hash==="#"+page); if(a.hash==="#"+page)a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current");});
-  if(page==="dashboard") {
-    const a=data.accounts.find(a=>a.id==="SP100284") || data.accounts[0];
-    main.innerHTML=title("Personal banking","Welcome, Ananya","Here is your account overview.")+`<div class="grid"><section><div class="card balance"><div class="label">Available balance · ${esc(a.name)}</div><div class="amount">${money(a.balance)}</div><small>Account reference &nbsp; ${esc(a.id)}</small><a class="send" href="#pay?from=${encodeURIComponent(a.id)}">Make a payment ↗</a></div><div class="card"><h2>Recent transactions</h2>${table(data.transactions.slice(0,5))}<p><a href="#history">View transaction history →</a></p></div></section><aside><div class="card"><h2>Quick services</h2><div class="quick"><a href="#pay"><b>↗</b>Pay</a><a href="#accounts"><b>▤</b>Accounts</a><a href="#beneficiaries"><b>＋</b>Recipients</a><a href="#history"><b>≡</b>History</a></div></div><div class="card"><div class="eyebrow">Your accounts</div><h2>Account summary</h2>${data.accounts.map(a=>`<div class="item"><h3>${esc(a.name)}</h3><span class="muted">${esc(a.id)}</span><div class="money">${money(a.balance)}</div></div>`).join("")}</div></aside></div>`;
-  } else if(page==="accounts") {
-    main.innerHTML=title("Personal banking","Accounts","View and create simulated accounts.")+`<div class="grid"><section>${data.accounts.map(a=>`<section class="card"><h2>${esc(a.name)}</h2><p class="muted">${esc(a.id)}</p><div class="amount">${money(a.balance)}</div><a href="#pay?from=${encodeURIComponent(a.id)}">Make a payment →</a></section>`).join("")}</section><aside class="card"><h2>Open a demo account</h2><p class="muted">New accounts start with a zero balance.</p><form id="account"><label>Account name<input name="name" maxlength="80" required placeholder="Travel savings"></label><button class="primary">Create account</button></form></aside></div>`;
-    bindForm("account","accounts",f=>({name:f.get("name")}),"Demo account created.");
-  } else if(page==="pay") {
-    main.innerHTML=title("Money movement","Make a payment","Transfer a simulated amount to a listed beneficiary.")+`<div class="note">Academic demonstration only. Do not enter real banking details.</div><section class="card"><h2>Payment details</h2><form id="payment"><label>From account<select name="account">${accountOptions()}</select></label><label>Beneficiary<select name="beneficiary" required>${beneficiaryOptions()}</select></label><label>Amount (INR)<input name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00"></label><button class="primary">Submit simulated payment</button></form></section>`;
-    const from = new URLSearchParams(location.hash.split("?")[1]).get("from") || "SP100284";
-    if (data.accounts.some(a=>a.id===from)) document.querySelector("[name=account]").value=from;
-    bindForm("payment","payments",f=>({accountReference:f.get("account"),beneficiaryReference:f.get("beneficiary"),amount:f.get("amount")}),"Simulated payment recorded.");
-  } else if(page==="beneficiaries") {
-    main.innerHTML=title("Payments","Beneficiaries","Manage fictional recipient references for this demo.")+`<div class="grid"><section class="card"><h2>Saved recipients</h2>${data.beneficiaries.map(b=>`<div class="item"><h3>${esc(b.name)}</h3><span class="muted">${esc(b.reference)}</span></div>`).join("")}</section><section class="card"><h2>Add beneficiary</h2><form id="beneficiary"><label>Name<input name="name" required maxlength="80"></label><label>Simulated reference<input name="reference" required pattern="[Ss][Pp][0-9]{6}" title="SP followed by six digits" placeholder="SP200123" maxlength="8"></label><button class="primary">Add recipient</button></form></section></div>`;
-    bindForm("beneficiary","beneficiaries",f=>({name:f.get("name"),reference:String(f.get("reference")).toUpperCase()}),"Beneficiary added.");
-  } else if(page==="history") {
-    main.innerHTML=title("Statements","Transaction history","Review recorded simulated activity.")+`<section class="card"><div class="headrow"><h2>All transactions</h2></div><label class="filter">Filter by recipient or account<input id="filter" placeholder="Search transactions"></label><div id="results">${table(data.transactions)}</div></section>`;
-    document.querySelector("#filter").oninput=e=>{const q=e.target.value.trim().toLowerCase();document.querySelector("#results").innerHTML=table(data.transactions.filter(t=>(t.name+" "+t.account).toLowerCase().includes(q)));};
-  } else if(page==="notifications") {
-    main.innerHTML=title("Activity","Notifications","Payment notices from the demonstration wallet.")+'<section class="card" id="notices">Loading notices…</section>';
-    api("notifications").then(rows=>{const el=document.querySelector("#notices");if(el)el.innerHTML=rows.length?rows.map(n=>`<div class="item"><h3>${esc(n.message)}</h3><span class="muted">${esc(n.createdAt.slice(0,10))}</span></div>`).join(""):'<p class="empty">No notifications yet.</p>';}).catch(e=>{const el=document.querySelector("#notices");if(el)el.textContent=e.message;});
-  } else if(page==="admin") {
-    const total=data.transactions.reduce((sum,t)=>sum+t.amount,0);
-    main.innerHTML=title("Operations","Activity overview","Read-only view of the demonstration ledger.")+`<div class="stats"><section class="card"><div class="label">Accounts</div><div class="stat">${data.accounts.length}</div></section><section class="card"><div class="label">Recipients</div><div class="stat">${data.beneficiaries.length}</div></section><section class="card"><div class="label">Payments recorded</div><div class="stat">${data.transactions.length}</div></section><section class="card"><div class="label">Total payments</div><div class="stat">${money(total)}</div></section></div><section class="card"><h2>Ledger activity</h2>${table(data.transactions)}</section>`;
-  } else { location.hash="dashboard"; }
+function auth(register){
+  main.innerHTML=`<div class="welcome"><section class="balance card">
+  <div class="eyebrow">SecurePay / Simulated wallet</div><h1>See why a payment<br>needs a second look.</h1>
+  <p>Send fictional funds, inspect the rules behind each decision and follow a transfer through review.</p>
+  <div class="paths">Approve · Confirm · Hold · Reject</div></section>
+  <section class="card"><h2>${register?"Open a demo wallet":"Sign in"}</h2>
+  <p class="muted">Use fictional details and a unique demo password.</p>
+  <form id="auth">${register?nameInput:""}
+  <label>Email<input name="email" type="email" required autocomplete="username" maxlength="254"></label>
+  <label>Password<input type="password" name="password" required minlength="10" maxlength="72" autocomplete="${register?"new-password":"current-password"}" placeholder="At least 10 characters"></label>
+  ${button(register?"Create wallet":"Sign in")}</form>
+  <p><a href="${register?"#login":"#register"}">${register?"Back to sign in":"Create a demo wallet"}</a></p></section></div>`;
+  bind("#auth",async data=>{
+    if(register)await api("auth/register",data);
+    token=(await api("auth/login",data)).token;
+    sessionStorage.setItem("jwt",token);
+    location.hash="dashboard";
+  });
 }
-document.querySelector("#notice").onclick=()=>{location.hash="notifications";};
-document.addEventListener("click",async e=>{
-  const button=e.target.closest("[data-payment]");
-  if(!button)return;
-  try {
-    const p=await api("payments/"+encodeURIComponent(button.dataset.payment));
-    const dialog=document.querySelector("#receipt");
-    dialog.querySelector(".receipt-body").innerHTML=`<h2>Payment receipt</h2><p class="amount">${money(p.amount)}</p><dl><dt>Recipient</dt><dd>${esc(p.beneficiaryName)} · ${esc(p.beneficiaryReference)}</dd><dt>Account</dt><dd>${esc(p.accountReference)}</dd><dt>Date</dt><dd>${esc(p.createdAt.slice(0,10))}</dd><dt>Reference</dt><dd>${esc(p.id)}</dd></dl>`;
-    dialog.showModal();
-  } catch(err){toast(err.message);}
-});
-window.addEventListener("hashchange",()=>{if(data.accounts.length)render();});
-refresh().then(render).catch(e=>{main.innerHTML='<div class="note">The demo data service is unavailable. Check the Spring application and its database connection.</div>';});
+const incoming=t=>accounts.some(a=>a.reference===t.beneficiaryReference);
+const other=t=>incoming(t)?t.accountReference:t.beneficiaryReference;
+const recipient=t=>contacts.find(c=>c.reference===other(t))?.name || other(t);
+const state=t=>`<span class="pill ${t.status}">${t.status.replaceAll("_"," ")}</span>`;
+function table(items){
+  if(!items.length)return empty(admin()?"No payments awaiting review.":"No matching payments yet.");
+  return `<div class="tablewrap"><table><thead><tr><th>Date</th><th>Counterparty</th><th>Decision</th><th class="money">Amount</th><th>Record</th></tr></thead><tbody>
+  ${items.map(t=>`<tr><td>${date(t.createdAt)}</td><td>${esc(recipient(t))}</td><td>${state(t)}</td>
+  <td class="money">${incoming(t)?"+ ":""}${money(t.amount)}</td>
+  <td><button class="secondary" data-id="${t.id}">${admin()?"Review":t.status==="VERIFY"?"Confirm":"Details"}</button></td></tr>`).join("")}</tbody></table></div>`;
+}
+function details(t){
+  const decision=admin() || t.status==="VERIFY";
+  $("dialog div").innerHTML=`<h2>${admin()?"Review held payment":"Payment details"}</h2>${state(t)}
+    <div class="amount">${money(t.amount)}</div>
+    <div class="note">${incoming(t)?"Incoming transfer":`<strong>Rule score ${t.score}/100 · ${esc(t.policy)}</strong><p>${esc(t.reasons)}</p>Initial decision · ${t.decision.replaceAll("_"," ")}`}</div>
+    <dl><dt>From</dt><dd>${esc(t.accountReference)}</dd><dt>To</dt><dd>${esc(t.beneficiaryReference)}</dd>
+    <dt>Time</dt><dd>${date(t.createdAt)}</dd><dt>Transaction ID</dt><dd>${t.id}</dd></dl>
+    ${decision?`<form id="decision">${admin()?'<label>Review reason<input required name="reason" maxlength="80"></label>':'<p>Simulated verification. Confirm only if you intended this transfer.</p>'}
+    <button class="primary" value="APPROVE">${admin()?"Approve":"Confirm payment"}</button>
+    <button class="secondary" value="REJECT">Reject</button></form>`:""}<p role="alert" id="issue"></p>`;
+  dialog.showModal();
+  if(decision)bind("#decision",async(data,action)=>{
+    const result=await api(admin()?"admin/fraud-cases/"+t.id:"payments/"+t.id+"/verify",{...data,action},admin()?"PATCH":"POST");
+    dialog.close();notify("Payment "+result.status.toLowerCase());await render();
+  });
+}
+main.onclick=async e=>{
+  const id=e.target.closest("[data-id]")?.dataset.id;
+  if(!id)return;
+  try{details(admin()?rows.find(t=>t.id===id):await api("transactions/"+id))}catch(error){notify(error.message)}
+};
+function dashboard(){
+  const total=accounts.reduce((sum,a)=>sum+Math.round(a.balance*100),0)/100;
+  main.innerHTML=title("Welcome, "+user.name,"Your wallet at a glance.")+`<div class="grid"><section>
+    <div class="card balance"><div class="label">Total balance · ${accounts.length} account${accounts.length===1?"":"s"}</div><div class="amount">${money(total)}</div>
+    <small>${rows.filter(t=>["ON_HOLD","VERIFY"].includes(t.status)).length} pending decisions · No funds reserved</small>
+    <a class="send" href="#pay">Make a payment ↗</a></div>
+    <div class="card"><h2>Recent activity</h2>${table(rows.slice(0,5))}<p><a href="#history">All transactions →</a></p></div></section>
+    <aside><div class="card"><h2>My accounts</h2>${list(accounts,true)}</div><div class="card"><h2>Recipients</h2>${list(contacts,false)}<p><a href="#beneficiaries">Manage recipients →</a></p></div></aside></div>`;
+}
+function list(items,account){
+  return items.map(a=>`<div class="item"><h3>${esc(a.name)} ${a.active?"":"· Inactive"}</h3><span class="muted">${esc(a.reference)}</span>
+  ${account?`<div class="money">${money(a.balance)}</div>`:""}${a.active?`<a href="#pay?${account?"from":"to"}=${a.reference}">Pay ${account?"from here":"recipient"} →</a>`:""}</div>`).join("") || empty("No recipients saved.");
+}
+function manage(isAccount){
+  main.innerHTML=title(isAccount?"Accounts":"Beneficiaries",isAccount?"Share a simulated reference with another demo user to receive funds.":"Use a different SecurePay user's simulated account reference.")+`<div class="grid"><section class="card">${list(isAccount?accounts:contacts,isAccount)}</section>
+  <section class="card"><h2>${isAccount?"New account · ₹0.00":"Add recipient"}</h2><form id="entry">${nameInput}
+  ${isAccount?"":'<label>Account reference<input name="reference" pattern="[Ss][Pp][A-Fa-f0-9]{16}" required maxlength="18" placeholder="SP + 16 characters"></label>'}
+  ${button(isAccount?"Create account":"Add recipient")}</form></section></div>`;
+  bind("#entry",async d=>{
+    await api(isAccount?"accounts":"beneficiaries",{...d,reference:d.reference?.toUpperCase()});
+    notify("Saved.");await render();
+  });
+}
+function payment(){
+  const params=new URLSearchParams(location.hash.split("?")[1]);
+  function options(items,key){
+    return items.filter(a=>a.active).map(a=>`<option value="${a.reference}" ${params.get(key)===a.reference?"selected":""}>${esc(a.name)} · ${a.reference} ${key==="from"?money(a.balance):""}</option>`).join("");
+  }
+  main.innerHTML=title("Make a payment","Only completed payments change balances.")+`<div class="grid"><section class="card">${contacts.some(c=>c.active)?`<form id="payment">
+  <label>From account<select required name="accountReference">${options(accounts,"from")}</select></label>
+  <label>Recipient<select required name="beneficiaryReference">${options(contacts,"to")}</select></label>
+  <label>Amount (INR)<input required type="number" name="amount" min="0.01" step="0.01" placeholder="0.00"></label>
+  ${button("Submit simulated payment")}</form>`:'<a href="#beneficiaries">Add a recipient first →</a>'}</section>
+  <aside class="card"><div class="eyebrow">Rules v1</div><h2>What happens next?</h2>
+  <p>Amount, recipient history and recent activity determine whether a payment goes through, needs confirmation, waits for review or is rejected.</p>
+  <small>Illustrative rules only. Scores are not fraud probabilities.</small></aside></div>`;
+  if(!$("#payment"))return;
+  bind("#payment",async d=>{
+    const slot="pending:"+user.email;
+    let saved=JSON.parse(sessionStorage.getItem(slot));
+    if(!saved || saved.body!==JSON.stringify(d)){
+      saved={body:JSON.stringify(d),key:crypto.randomUUID()};
+      sessionStorage.setItem(slot,JSON.stringify(saved));
+    }
+    const t=await api("payments",d,"POST",saved.key);
+    if(!token)return;
+    sessionStorage.removeItem(slot);
+    history.replaceState(null,"","#history");
+    await render();if(token)details(t);
+  });
+}
+async function render(){
+  const v=++version;
+  dialog.close();
+  const page=location.hash.slice(1).split("?")[0]||"dashboard";
+  const nav=$(".nav");
+  nav.innerHTML="";$("#identity").textContent="";$("#logout").hidden=!token;
+  if(!token){auth(page==="register");return}
+  main.textContent="Loading…";
+  try{
+    const current=await api("users/me");
+    if(v!==version)return;
+    user=current;
+    const links=admin()?{dashboard:"Review queue",audit:"Audit log"}:{dashboard:"Overview",accounts:"Accounts",beneficiaries:"Recipients",pay:"Payments",history:"History",notifications:"Notifications"};
+    if(!links[page] || !Object.hasOwn(links,page)){location.hash="dashboard";return}
+    $("#identity").textContent=user.name+" · "+user.email;
+    nav.innerHTML=Object.entries(links).map(([id,text])=>`<a href="#${id}" ${page===id?'class="active" aria-current="page"':""}>${text}</a>`).join("");
+    if(["notifications","audit"].includes(page)){
+      const items=await api(admin()?"admin/audit":"notifications");
+      if(v!==version)return;
+      main.innerHTML=title(links[page],admin()?"Latest 100 recorded events.":"Your payment updates.")+`<section class="card">${items.map(n=>`<div class="item"><h3>${esc(n.message||n.event)}</h3>${admin()?`<p>${esc(n.detail)} · Actor ${esc(n.actor)}</p>`:""}<small>${date(n.createdAt)} · ${esc(n.transactionId||"Access check")}</small></div>`).join("")||empty("No activity yet.")}</section>`;return;
+    }
+    if(admin()){
+      const pending=await api("admin/fraud-cases");if(v!==version)return;
+      accounts=[];contacts=[];rows=pending;
+      main.innerHTML=title("Review queue","Held payments await your decision. No money has moved.")+`<section class="card"><h2>${rows.length} pending</h2>${table(rows)}</section>`;return;
+    }
+    const data=await Promise.all(["accounts","beneficiaries","transactions"].map(path=>api(path)));
+    if(v!==version)return;
+    [accounts,contacts,rows]=data;
+    if(page==="dashboard")dashboard();
+    else if(page==="pay")payment();
+    else if(page==="history"){
+      main.innerHTML=title("Transaction history","Open a record for its decision and receipt.")+`<section class="card"><label class="filter">Search by recipient, reference or status<input id="filter" type="search"></label><div id="results">${table(rows)}</div></section>`;
+      $("#filter").oninput=e=>$("#results").innerHTML=table(rows.filter(t=>[t.id,t.accountReference,t.beneficiaryReference,t.status,recipient(t)].join(" ").toLowerCase().includes(e.target.value.toLowerCase().trim())));
+    }else manage(page==="accounts");
+  }catch(error){if(v===version)main.textContent="Could not load this page. Refresh to try again."}
+}
+window.addEventListener("hashchange",render);
+$(".nav").onclick=e=>{if(e.target.hash===location.hash)render()};
+render();

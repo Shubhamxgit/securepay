@@ -6,6 +6,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import java.math.BigDecimal;
 @Configuration
+@org.springframework.boot.autoconfigure.condition.ConditionalOnClass(name="org.junit.jupiter.api.Test")
+@org.springframework.context.annotation.Profile("legacy-test")
 public class DemoSeed {
     @Bean
     CommandLineRunner seedDemo(WalletAccountRepository accounts,BeneficiaryRepository beneficiaries) {

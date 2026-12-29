@@ -59,3 +59,7 @@ Added client-side history filtering, a notification list and read-only operation
 ## 15. Verification
 
 Extended HTTP integration coverage for account and beneficiary creation, duplicate recipients and receipt retrieval. The packaged build passed ten Java tests. PostgreSQL-specific behavior remains unverified.
+
+## Secure wallet milestone · 29 December 2026
+
+This entry supersedes the anonymous demo limitations above. Keep the old JPA wallet as a regression fixture. Use a separate Flyway schema with parameterized JDBC for the authenticated workflow. Explicit SQL makes row ordering, ownership and conditional debits visible. Use Spring Security and signed tokens with database role checks. Keep the optional seeded users behind local configuration. Use a versioned rule table with explanations while excluding ML. PostgreSQL Compose is the preferred demonstration setup. The isolated demo database has no trustworthy user mapping, so the new app does not import old balances.

@@ -1,0 +1,357 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SecurePay shadow assessment",
+    "version": "1.0"
+  },
+  "paths": {
+    "/ready": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/assess": {
+      "post": {
+        "summary": "Assess",
+        "operationId": "assess_v1_assess_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Features"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/scan": {
+      "post": {
+        "summary": "Scan",
+        "operationId": "scan_v1_scan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Scan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Features": {
+        "properties": {
+          "amount": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Amount"
+          },
+          "historyCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Historycount"
+          },
+          "meanAmount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meanamount"
+          },
+          "priorRecipient": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Priorrecipient"
+          },
+          "recent10m": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Recent10M"
+          },
+          "count24h": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count24H"
+          },
+          "total24h": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Total24H"
+          },
+          "count7d": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count7D"
+          },
+          "total7d": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Total7D"
+          },
+          "count30d": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count30D"
+          },
+          "total30d": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Total30D"
+          },
+          "gapSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gapseconds"
+          },
+          "distinctRecipients": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Distinctrecipients"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount",
+          "historyCount",
+          "meanAmount",
+          "priorRecipient",
+          "recent10m",
+          "count24h",
+          "total24h",
+          "count7d",
+          "total7d",
+          "count30d",
+          "total30d",
+          "gapSeconds",
+          "distinctRecipients"
+        ],
+        "title": "Features"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Result": {
+        "properties": {
+          "modelVersion": {
+            "type": "string",
+            "title": "Modelversion"
+          },
+          "riskIndex": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Riskindex"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "recommendedAction": {
+            "type": "string",
+            "title": "Recommendedaction"
+          },
+          "fraudProbabilityPct": {
+            "type": "null",
+            "title": "Fraudprobabilitypct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelVersion",
+          "riskIndex",
+          "reasons",
+          "recommendedAction"
+        ],
+        "title": "Result"
+      },
+      "Scan": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1400000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "expectedRecipient": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 24
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedrecipient"
+          },
+          "expectedAmount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 24
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedamount"
+          }
+        },
+        "type": "object",
+        "title": "Scan"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

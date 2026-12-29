@@ -1,5 +1,7 @@
 # Verification · 29 December 2026
 
+See [the risk integration update](risk-integration.md) for Flyway V3, the internal mock scorer, customer insights, scan endpoints and assessment modes. The updated local suite passed 16 Java tests, 6 Python tests, 2 formatting tests, 3 PostgreSQL HTTP scenarios, Chromium desktop and mobile checks, scoring timeout recovery and inbox fault recovery. The original milestone follows.
+
 | Environment and check | Observed result |
 | --- | --- |
 | Java 21, Maven wrapper 3.9.16, Spring Boot 4.1.1 | Offline verify and executable JAR build passed. 13 tests, zero failures, errors or skips. Includes legacy tests plus registration hash storage, anonymous legacy denial and signed expired JWT rejection. |

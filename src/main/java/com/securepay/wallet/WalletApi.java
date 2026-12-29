@@ -14,7 +14,8 @@ import static com.securepay.wallet.Ledger.*;
 class WalletApi {
     private final JdbcTemplate db;
     private final Ledger ledger;
-    WalletApi(JdbcTemplate db,Ledger ledger){this.db=db;this.ledger=ledger;}
+    private final Assessment service;
+    WalletApi(JdbcTemplate db,Ledger ledger,Assessment service){this.service=service;this.db=db;this.ledger=ledger;}
     record Entry(String name,String reference){}
     record Review(String action,String reason){}
     private String actor(Authentication auth,boolean admin){
@@ -26,6 +27,15 @@ class WalletApi {
             throw new ResponseStatusException(FORBIDDEN,"Access denied.");
         }
         return uid;
+    }
+    @GetMapping("/behavior")
+    Assessment.Features profile(Authentication auth){
+        return service.features(actor(auth,false),"",null,java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC));
+    }
+    @PostMapping("/scan")
+    Assessment.Finding scan(Authentication auth,@RequestBody Assessment.Scan input){
+        actor(auth,false);
+        return service.scan(input);
     }
     @GetMapping("/accounts")
     List<?> accounts(Authentication auth){
@@ -66,6 +76,7 @@ class WalletApi {
     private static final String PARTICIPANT_VIEW="""
         select t.id as "id",sender as "accountReference",recipient as "beneficiaryReference",
         amount as "amount",status as "status",t.created_at as "createdAt",
+        case when owner_id=? then assessment end as "assessment",
         case when owner_id=? then score end as "score",
         case when owner_id=? then reasons end as "reasons",
         case when owner_id=? then policy end as "policy",
@@ -76,12 +87,12 @@ class WalletApi {
     @GetMapping("/transactions")
     List<?> history(Authentication auth){
         String uid=actor(auth,false);
-        return db.queryForList(PARTICIPANT_VIEW+OWN+" order by t.created_at desc",uid,uid,uid,uid,uid,uid);
+        return db.queryForList(PARTICIPANT_VIEW+OWN+" order by t.created_at desc",uid,uid,uid,uid,uid,uid,uid);
     }
     @GetMapping("/transactions/{id}")
     Map<?,?> receipt(Authentication auth,@PathVariable String id){
         String uid=actor(auth,false);
-        var rows=db.queryForList(PARTICIPANT_VIEW+OWN+" and t.id=?",uid,uid,uid,uid,uid,uid,id);
+        var rows=db.queryForList(PARTICIPANT_VIEW+OWN+" and t.id=?",uid,uid,uid,uid,uid,uid,uid,id);
         if(rows.isEmpty()) throw missing();
         return rows.getFirst();
     }

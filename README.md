@@ -4,6 +4,12 @@ A Java 21 wallet simulation for studying payment correctness and review decision
 
 ![SecurePay dashboard](docs/overview.png)
 
+## Payment insights and mock scoring
+
+Open **Insights** for live spending windows and assessment reasons. The Payments page can check a fictional URL or QR image offline. By default Java rules control settlement and FastAPI supplies a shadow comparison. The percentage shows illustrative points on a 100-point scale. There is no trained model.
+
+See [risk integration and test instructions](docs/risk-integration.md) and [the FastAPI contract](docs/risk-openapi.json).
+
 ## Start on Windows
 
 1. Install Docker Desktop with Linux containers and start its engine.

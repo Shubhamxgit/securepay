@@ -14,7 +14,11 @@ import static com.securepay.wallet.Identity.*;
 @Service
 public class Ledger {
     private final JdbcTemplate db;
-    Ledger(JdbcTemplate db){this.db=db;}
+    private final Assessment service;
+    private final org.springframework.transaction.support.TransactionTemplate transactions;
+    Ledger(JdbcTemplate db,Assessment service,org.springframework.transaction.support.TransactionTemplate transactions){
+        this.db=db; this.service=service; this.transactions=transactions;
+    }
     record Payment(String accountReference,String beneficiaryReference,BigDecimal amount){}
     record Risk(int score,String decision,String reasons){}
     static ResponseStatusException missing(){return new ResponseStatusException(NOT_FOUND,"Record unavailable.");}
@@ -22,30 +26,24 @@ public class Ledger {
     static final String VIEW="""
         select t.id as "id", sender as "accountReference", recipient as "beneficiaryReference",
         amount as "amount", status as "status", score as "score", reasons as "reasons",
-        policy as "policy", decision as "decision", t.created_at as "createdAt"
+        assessment as "assessment",policy as "policy", decision as "decision", t.created_at as "createdAt"
         from sp_transfer t
         """;
     Map<String,Object> view(String id){return db.queryForMap(VIEW+" where t.id=?",id);}
     private void lockUser(String owner){
         db.queryForObject("select id from sp_user where id=? for update",String.class,owner);
     }
-    private Risk assess(String owner,String recipient,BigDecimal amount){
-        // Only committed earlier transfers contribute to historical signals.
-        var history=db.queryForMap("""
-            select count(*) as n, avg(amount) as mean_amount,
-            count(case when recipient=? then 1 end) as known,
-            count(case when created_at>=? then 1 end) as recent
-            from sp_transfer where owner_id=? and status='COMPLETED'
-            """,recipient,OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(10),owner);
+    private Risk assess(Assessment.Features f){
+        var amount=f.amount();
         var reasons=new ArrayList<String>();
         int score=0;
         if(amount.compareTo(BigDecimal.valueOf(50000))>=0){score=95;reasons.add("Amount at least ₹50,000");}
         else if(amount.compareTo(BigDecimal.valueOf(20000))>=0){score=65;reasons.add("Amount at least ₹20,000");}
         else if(amount.compareTo(BigDecimal.valueOf(5000))>=0){score=35;reasons.add("Amount at least ₹5,000");}
-        if(((Number)history.get("known")).longValue()==0){score+=10;reasons.add("First payment to this recipient");}
-        if(((Number)history.get("recent")).longValue()>=3){score+=30;reasons.add("Three or more payments in ten minutes");}
-        if(((Number)history.get("n")).longValue()>=3 &&
-           amount.compareTo(((BigDecimal)history.get("mean_amount")).multiply(BigDecimal.valueOf(3)))>0){
+        if(f.priorRecipient()==0){score+=10;reasons.add("First payment to this recipient");}
+        if(f.recent10m()>=3){score+=30;reasons.add("Three or more payments in ten minutes");}
+        if(f.historyCount()>=3 &&
+           amount.compareTo(f.meanAmount().multiply(BigDecimal.valueOf(3)))>0){
             score+=25;reasons.add("Over three times your average payment");
         }
         if(reasons.isEmpty()) reasons.add("No rule triggered");
@@ -76,6 +74,7 @@ public class Ledger {
                 throw conflict("Insufficient funds. No money moved.");
             if(db.update("update sp_account set balance=balance+? where ref=?",p.amount(),p.beneficiaryReference())!=1)
                 throw missing();
+            db.update("update sp_transfer set settled_at=? where id=?",OffsetDateTime.now(ZoneOffset.UTC),tx);
             status="COMPLETED";
             move(actor,tx,status,"Debit and credit posted");
             var target=accounts.stream().filter(a->p.beneficiaryReference().equals(a.get("ref"))).findFirst().orElseThrow();
@@ -87,12 +86,22 @@ public class Ledger {
         // Durable inbox. No external delivery inside the transaction.
         db.update("insert into sp_notice(owner_id,transfer_id,message) values(?,?,?)",owner,tx,message);
     }
-    @Transactional
     public Map<String,Object> submit(String owner,String key,Payment request){
         if(!key.matches("[A-Za-z0-9_-]{8,80}") || request.accountReference()==null || request.beneficiaryReference()==null)
             throw new ResponseStatusException(BAD_REQUEST,"Provide two references and a valid Idempotency-Key.");
         Payment p=new Payment(request.accountReference(),request.beneficiaryReference(),PaymentAmounts.normalize(request.amount()));
-        lockUser(owner);
+        var prior=replay(owner,key,p);
+        if(prior!=null)return prior;
+        if(db.queryForList("""
+            select a.ref from sp_account a join sp_contact c on c.owner_id=a.owner_id
+            where a.owner_id=? and a.ref=? and c.ref=? and a.active and c.active
+            """,owner,p.accountReference(),p.beneficiaryReference()).isEmpty()) throw missing();
+        var snapshot=service.features(owner,p.beneficiaryReference(),p.amount(),OffsetDateTime.now(ZoneOffset.UTC));
+        // The HTTP call holds neither a database connection nor account locks.
+        var assessment=service.predict(snapshot);
+        return transactions.execute(status->commit(owner,key,p,assessment));
+    }
+    private Map<String,Object> replay(String owner,String key,Payment p){
         var existing=db.queryForList("select * from sp_transfer where owner_id=? and request_key=?",owner,key);
         if(!existing.isEmpty()){
             var row=existing.getFirst();
@@ -100,6 +109,12 @@ public class Ledger {
                p.amount().compareTo((BigDecimal)row.get("amount"))!=0) throw conflict("This key belongs to another request.");
             return view((String)row.get("id"));
         }
+        return null;
+    }
+    private Map<String,Object> commit(String owner,String key,Payment p,Assessment.Evidence evidence){
+        lockUser(owner);
+        var prior=replay(owner,key,p);
+        if(prior!=null)return prior;
         var accounts=lockAccounts(owner,p);
         var balance=accounts.stream().filter(a->p.accountReference().equals(a.get("ref"))).findFirst().orElseThrow().get("balance");
         if(p.amount().compareTo((BigDecimal)balance)>0) throw conflict("Insufficient funds. No money moved.");
@@ -110,7 +125,17 @@ public class Ledger {
             """,tx,owner,key,p.accountReference(),p.beneficiaryReference(),p.amount());
         audit(owner,tx,"INITIATED","Request accepted");
         move(owner,tx,"FRAUD_CHECK","Evaluating rules-v1");
-        Risk risk=assess(owner,p.beneficiaryReference(),p.amount());
+        var current=service.features(owner,p.beneficiaryReference(),p.amount(),OffsetDateTime.now(ZoneOffset.UTC));
+        var previous=evidence.features();
+        if(current.historyCount()!=previous.historyCount() || current.recent10m()!=previous.recent10m() ||
+           current.count24h()!=previous.count24h() || current.count7d()!=previous.count7d() ||
+           current.count30d()!=previous.count30d()) evidence=evidence.stale();
+        Risk risk=assess(current);
+        if(evidence.needsHold() && !"REJECTED".equals(risk.decision())){
+            risk=new Risk(risk.score(),"ON_HOLD",risk.reasons()+" • Assessment requires review ("+evidence.status()+")");
+        }
+        db.update("update sp_transfer set assessment=? where id=?",service.encode(evidence),tx);
+        audit(owner,tx,"ASSESSMENT",evidence.mode()+" / "+evidence.status());
         db.update("update sp_transfer set score=?,reasons=?,decision=? where id=?",risk.score(),risk.reasons(),risk.decision(),tx);
         finish(owner,owner,tx,p,risk.decision(),risk.reasons(),accounts);
         return view(tx);

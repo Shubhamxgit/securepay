@@ -79,12 +79,69 @@ function table(items){
   <td class="money">${incoming(t)?"+ ":""}${money(t.amount)}</td>
   <td><button class="secondary" data-id="${t.id}">${admin()?"Review":t.status==="VERIFY"?"Confirm":"Details"}</button></td></tr>`).join("")}</tbody></table></div>`;
 }
+function evidence(t){
+  if(!t.assessment || incoming(t))return "";
+  const e=JSON.parse(t.assessment), p=e.prediction, f=e.features;
+  const status={UNAVAILABLE:"Scoring unavailable",STALE:"History changed before settlement",INVALID:"Invalid scoring response",DISABLED:"Rules only"};
+  return `<section class="explain"><div class="eyebrow">${esc(e.mode)} · ${e.latencyMs} ms</div>
+    ${p?`<h3>Mock risk index · ${p.riskIndex}% of scale</h3>
+    <meter aria-label="Mock risk index" min="0" max="100" value="${p.riskIndex}"></meter>
+    <small>Illustrative points, not a fraud probability. ${esc(p.modelVersion)}</small>
+    <ul>${p.reasons.map(r=>`<li>${esc(r)}</li>`).join("")}</ul>
+    <p>Mock recommendation · ${esc(p.recommendedAction)}</p>`:`<p>${esc(status[e.status]||"No assessment")}</p>`}
+    <small>At scoring time · ${f.historyCount} prior payments · ${f.priorRecipient} to this recipient${f.historyCount?" · Average "+money(f.meanAmount):""}</small>
+    <p>${e.mode==="SHADOW"?"Only Java rules determined this decision.":e.mode==="REQUIRED"?"Uncertain assessments require review.":"Java rules only."}</p></section>`;
+}
+function insights(f){
+  const outgoing=rows.filter(t=>!incoming(t));
+  const cards=[["Completed",f.historyCount],["Average amount",f.historyCount?money(f.meanAmount):"—"],["Recipients paid",f.distinctRecipients],["Last 10 minutes",f.recent10m]];
+  main.innerHTML=title("Payment insights","Your completed outgoing payments across all accounts. Refresh this tab to update.")+
+    `<div class="stats">${cards.map(([label,value])=>`<div class="card"><div class="label">${label}</div><div class="stat">${value}</div></div>`).join("")}</div>
+    <div class="grid"><section class="card"><h2>Decision history</h2>
+    <p class="muted">Open a record to compare the Java decision with its mock assessment.</p>
+    ${table(outgoing.slice(0,10))}</section><aside><section class="card"><h2>Spending windows</h2>
+    ${[["24 hours","24h"],["7 days","7d"],["30 days","30d"]].map(([label,k])=>`<div class="item"><h3>${label} · ${money(f["total"+k])}</h3>
+    <meter aria-label="${label} share of monthly spending" min="0" max="${f.total30d||1}" value="${f["total"+k]}"></meter>${f["count"+k]} payments</div>`).join("")}
+    <p>${f.gapSeconds===null?"No settled history yet.":"Last payment "+Math.floor(f.gapSeconds/60)+" minutes ago."}</p></section>
+    <section class="card"><h2>Latest assessment</h2>${outgoing.length?evidence(outgoing[0])||"No mock evidence recorded.":"Make a simulated payment to see its signals."}</section></aside></div>`;
+}
+function scanner(){
+  $("#main").insertAdjacentHTML("beforeend",`<section class="card"><h2>Check a QR code or URL</h2>
+    <p class="muted">Use a fictional link or one PNG/JPEG up to 1 MB. We check the text locally without visiting links. This optional check never initiates a payment.</p>
+    <form id="check"><label>URL or SecurePay request<input name="text" maxlength="2048" placeholder="https://example.invalid"></label>
+    <label>Or upload a QR image<input id="qr" type="file" accept="image/png,image/jpeg"></label>
+    ${button("Check input")}</form><div id="finding" role="status"></div></section>`);
+  let revision=0;
+  const clear=()=>{revision++;$("#finding").textContent=""};
+  $("#check").oninput=clear;
+  if($("#payment"))$("#payment").oninput=clear;
+  bind("#check",async d=>{
+    clear();
+    const rev=revision, output=$("#finding"), file=$("#qr").files[0];
+    if(Boolean(file)===Boolean(d.text.trim())){output.textContent="Choose one image or one URL.";return}
+    if(file && file.size>1048576){output.textContent="Choose an image up to 1 MB.";return}
+    const payment=$("#payment")?new FormData($("#payment")):new FormData();
+    const data={expectedRecipient:payment.get("beneficiaryReference"),expectedAmount:payment.get("amount")};
+    if(file){
+      data.image=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result.split(",")[1]);
+        reader.onerror=reject;
+        reader.readAsDataURL(file);
+      });
+    }else data.text=d.text.trim();
+    const result=await api("scan",data);
+    if(rev!==revision)return;
+    output.innerHTML=`<h3>${esc(result.kind)} · ${esc(result.subject)}</h3>
+    <p>${result.warnings.map(esc).join(" ")||"No configured warning triggered. This does not verify safety."}</p>`;
+  });
+}
 function details(t){
   const decision=admin() || t.status==="VERIFY";
   $("dialog div").innerHTML=`<h2>${admin()?"Review held payment":"Payment details"}</h2>${state(t)}
     <div class="amount">${money(t.amount)}</div>
     <div class="note">${incoming(t)?"Incoming transfer":`<strong>Rule score ${t.score}/100 · ${esc(t.policy)}</strong><p>${esc(t.reasons)}</p>Initial decision · ${t.decision.replaceAll("_"," ")}`}</div>
-    <dl><dt>From</dt><dd>${esc(t.accountReference)}</dd><dt>To</dt><dd>${esc(t.beneficiaryReference)}</dd>
+    ${evidence(t)}<dl><dt>From</dt><dd>${esc(t.accountReference)}</dd><dt>To</dt><dd>${esc(t.beneficiaryReference)}</dd>
     <dt>Time</dt><dd>${date(t.createdAt)}</dd><dt>Transaction ID</dt><dd>${t.id}</dd></dl>
     ${decision?`<form id="decision">${admin()?'<label>Review reason<input required name="reason" maxlength="80"></label>':'<p>Simulated verification. Confirm only if you intended this transfer.</p>'}
     <button class="primary" value="APPROVE">${admin()?"Approve":"Confirm payment"}</button>
@@ -136,6 +193,7 @@ function payment(){
   <aside class="card"><div class="eyebrow">Rules v1</div><h2>What happens next?</h2>
   <p>Amount, recipient history and recent activity determine whether a payment goes through, needs confirmation, waits for review or is rejected.</p>
   <small>Illustrative rules only. Scores are not fraud probabilities.</small></aside></div>`;
+  scanner();
   if(!$("#payment"))return;
   bind("#payment",async d=>{
     const slot="pending:"+user.email;
@@ -163,7 +221,7 @@ async function render(){
     const current=await api("users/me");
     if(v!==version)return;
     user=current;
-    const links=admin()?{dashboard:"Review queue",audit:"Audit log"}:{dashboard:"Overview",accounts:"Accounts",beneficiaries:"Recipients",pay:"Payments",history:"History",notifications:"Notifications"};
+    const links=admin()?{dashboard:"Review queue",audit:"Audit log"}:{dashboard:"Overview",accounts:"Accounts",beneficiaries:"Recipients",pay:"Payments",history:"History",insights:"Insights",notifications:"Notifications"};
     if(!links[page] || !Object.hasOwn(links,page)){location.hash="dashboard";return}
     $("#identity").textContent=user.name+" · "+user.email;
     nav.innerHTML=Object.entries(links).map(([id,text])=>`<a href="#${id}" ${page===id?'class="active" aria-current="page"':""}>${text}</a>`).join("");
@@ -180,7 +238,10 @@ async function render(){
     const data=await Promise.all(["accounts","beneficiaries","transactions"].map(path=>api(path)));
     if(v!==version)return;
     [accounts,contacts,rows]=data;
-    if(page==="dashboard")dashboard();
+    if(page==="insights"){
+      const profile=await api("behavior");
+      if(v===version)insights(profile);
+    }else if(page==="dashboard")dashboard();
     else if(page==="pay")payment();
     else if(page==="history"){
       main.innerHTML=title("Transaction history","Open a record for its decision and receipt.")+`<section class="card"><label class="filter">Search by recipient, reference or status<input id="filter" type="search"></label><div id="results">${table(rows)}</div></section>`;

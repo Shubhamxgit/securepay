@@ -1,5 +1,7 @@
 # Architecture and decision policy
 
+See [the risk integration update](risk-integration.md) for Flyway V3, the internal mock scorer, customer insights, scan endpoints and assessment modes.
+
 ~~~mermaid
 flowchart LR
   C[Customer browser] --> S[Spring Security]

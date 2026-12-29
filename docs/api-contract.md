@@ -1,5 +1,7 @@
 # HTTP contract
 
+See [the risk integration update](risk-integration.md) for Flyway V3, the internal mock scorer, customer insights, scan endpoints and assessment modes.
+
 JSON under /api. Except for health, registration and login, send Authorization with Bearer followed by the token. Account ownership comes from the token subject. Only USER may use customer routes. Only ADMIN may review cases and inspect the audit log.
 
 | Method | Path relative to /api | Input or response |

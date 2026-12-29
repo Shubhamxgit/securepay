@@ -100,3 +100,36 @@ test("Concurrent reviews cannot overdraw or double-credit",async()=>{
   assert.equal(await balance(a.token),20000);
   assert.equal(await balance(b.token),180000);
 });
+
+test("Behavior, private assessment, outliers and offline scan",async()=>{
+  const a=await register("Profile"), b=await register("Payee");
+  await add(a,b);
+  await req("behavior",null,null,401);
+  await req("scan",null,{text:"https://example.invalid"},401);
+  assert.equal((await req("behavior",a.token)).historyCount,0);
+  for(const amount of [100,200,300]) {
+    const payment=await send(a,b,amount);
+    const e=JSON.parse(payment.assessment);
+    assert.equal(e.status,"OK");
+    assert.equal(e.mode,"SHADOW");
+    assert.equal(e.prediction.fraudProbabilityPct,null);
+    assert.equal((await req("transactions/"+payment.id,b.token)).assessment,null);
+  }
+  const f=await req("behavior",a.token);
+  assert.equal(f.meanAmount,200);
+  assert.equal(f.recent10m,3);
+  assert.equal(f.total30d,600);
+  assert.equal((await req("behavior",b.token)).historyCount,0);
+  const outlier=await send(a,b,1000);
+  const e=JSON.parse(outlier.assessment);
+  assert.equal(e.features.priorRecipient,3);
+  assert.equal(e.prediction.riskIndex,65);
+  assert.equal(e.prediction.recommendedAction,"ON_HOLD");
+  assert.equal(outlier.status,"VERIFY");
+  assert.equal((await req("behavior",a.token)).historyCount,3);
+  const url=await req("scan",a.token,{text:"http://192.0.2.1/"});
+  assert.equal(url.warnings.length,2);
+  await req("scan",a.token,{text:"data:demo"},400);
+  const mismatch=await req("scan",a.token,{text:"securepay://pay?to="+b.reference+"&amount=12",expectedRecipient:b.reference,expectedAmount:"14"});
+  assert.equal(mismatch.warnings.length,1);
+});

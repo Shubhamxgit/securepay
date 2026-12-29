@@ -13,12 +13,26 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+  risk:
+    build: ./fraud-service
+    mem_limit: 384m
+    read_only: true
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
   app:
     build: .
     depends_on:
       db:
         condition: service_healthy
     environment:
+      RISK_URL: http://risk:8000
+      RISK_MODE: ${RISK_MODE:-SHADOW}
+      RISK_TIMEOUT_MS: "1500"
       SPRING_PROFILES_ACTIVE: postgres
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/securepay
       SPRING_DATASOURCE_USERNAME: securepay

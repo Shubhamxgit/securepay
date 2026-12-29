@@ -24,6 +24,7 @@ jobs:
           export DEMO_PASSWORD=$(openssl rand -hex 24)
           export REVIEW_PASSWORD=$(openssl rand -hex 24)
           export SECUREPAY_TEST_URL=http://127.0.0.1:8082
-          docker compose up -d --build
+          docker compose up -d --build --wait
+          docker compose exec -T risk python -m unittest -v
           curl -fsS --retry 35 --retry-delay 3 --retry-all-errors "$SECUREPAY_TEST_URL/api/health" | grep UP
           node --test ui-tests/ledger.test.mjs

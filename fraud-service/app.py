@@ -1,8 +1,11 @@
-"""Offline simulation. No payment authority, model weights or network lookups."""
+"""Offline assessment and lexical scanning. No payment authority or network lookups."""
 from base64 import b64decode
 from io import BytesIO
 from ipaddress import ip_address
 import re
+import os
+import sys
+from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 from fastapi import FastAPI, HTTPException
@@ -10,8 +13,31 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field
 import zxingcpp
 
-app = FastAPI(title="SecurePay shadow assessment", version="1.0")
+app = FastAPI(title="SecurePay shadow assessment", version="2.0")
 Image.MAX_IMAGE_PIXELS = 4_000_000
+scorer = None
+model_error = False
+phishing_model = None
+ml_code = os.environ.get("ML_CODE_DIR", str(Path(__file__).resolve().parent.parent / "securepay-ml" / "src"))
+model_path = os.environ.get("RISK_MODEL_PATH", str(Path(__file__).resolve().parent.parent / "securepay-ml" / "models" / "selected.joblib"))
+phishing_path = Path(model_path).with_name("phishing-url.joblib")
+if phishing_path.is_file():
+    try:
+        import joblib
+        sys.path.insert(0, ml_code)
+        from phishing import url_features
+        phishing_model = joblib.load(phishing_path)
+    except Exception:
+        phishing_model = None
+scorer_mode = os.environ.get("RISK_SCORER", "auto")
+if scorer_mode == "model" or (scorer_mode == "auto" and Path(model_path).is_file()):
+    try:
+        sys.path.insert(0, ml_code)
+        from serve_model import Scorer
+        scorer = Scorer(model_path)
+    except Exception:
+        # Readiness fails closed when a requested model cannot be loaded.
+        model_error = True
 
 
 class Features(BaseModel):
@@ -29,6 +55,14 @@ class Features(BaseModel):
     total30d: float = Field(ge=0)
     gapSeconds: int | None = Field(ge=0)
     distinctRecipients: int = Field(ge=0)
+    featureVersion: str | None = None
+    timestamp: int | None = None
+    medianAmount: float | None = Field(None, ge=0)
+    stdAmount: float | None = Field(None, ge=0)
+    madAmount: float | None = Field(None, ge=0)
+    totalAmount: float | None = Field(None, ge=0)
+    count1h: int = Field(0, ge=0)
+    hourShare: float = Field(0, ge=0, le=1)
 
 
 class Result(BaseModel):
@@ -36,17 +70,36 @@ class Result(BaseModel):
     riskIndex: int = Field(ge=0, le=100)
     reasons: list[str]
     recommendedAction: str
-    fraudProbabilityPct: None = None
+    fraudProbabilityPct: float | None = Field(None, ge=0, le=100)
+    featureVersion: str | None = None
+    riskLevel: str | None = None
+    historyCount: int | None = None
+    observations: list[str] = Field(default_factory=list)
 
 
 @app.get("/health")
-@app.get("/ready")
 def health():
-    return {"status": "UP", "mode": "mock"}
+    return {"status": "UP", "mode": "model" if scorer else "unavailable" if model_error else "mock"}
+
+
+@app.get("/ready")
+def ready():
+    if model_error:
+        raise HTTPException(503, "Requested model could not be loaded.")
+    return health()
 
 
 @app.post("/v1/assess")
 def assess(f: Features) -> Result:
+    if model_error:
+        raise HTTPException(503, "Requested model could not be loaded.")
+    if scorer is not None:
+        if f.featureVersion != "wallet-v2" or f.timestamp is None:
+            raise HTTPException(422, "wallet-v2 features required.")
+        try:
+            return Result(**scorer.assess(f.model_dump()))
+        except Exception:
+            raise HTTPException(503, "Model assessment unavailable.") from None
     points, reasons = 0, []
     if f.historyCount < 3:
         reasons.append("Limited history. Personal spending comparison skipped.")
@@ -75,6 +128,19 @@ class Scan(BaseModel):
     expectedAmount: str | None = Field(None, max_length=24)
 
 
+class PhishingResult(BaseModel):
+    modelVersion: str
+    modelScore: float = Field(ge=0, le=1, allow_inf_nan=False)
+    flagged: bool
+
+
+class ScanResult(BaseModel):
+    kind: str
+    subject: str
+    warnings: list[str]
+    phishingAssessment: PhishingResult | None = None
+
+
 def decode(encoded):
     try:
         raw = b64decode(encoded, validate=True)
@@ -91,7 +157,7 @@ def decode(encoded):
         raise HTTPException(400, "Use one readable QR in a PNG or JPEG.") from None
 
 
-@app.post("/v1/scan")
+@app.post("/v1/scan", response_model=ScanResult)
 def scan(req: Scan):
     if bool(req.image) == bool(req.text):
         raise HTTPException(400, "Provide one input.")
@@ -135,6 +201,14 @@ def scan(req: Scan):
         except ValueError:
             if not re.fullmatch(r"[a-z0-9.-]+", host.encode("idna").decode()) or "." not in host:
                 raise ValueError()
-        return {"kind": "URL", "subject": host.encode("idna").decode(), "warnings": flags}
+        finding = {"kind": "URL", "subject": host.encode("idna").decode(), "warnings": flags}
+        if phishing_model is not None:
+            try:
+                score = float(phishing_model["model"].predict_proba([url_features(text)])[0, 1])
+                finding["phishingAssessment"] = dict(modelVersion="phiusiil-url-v1",
+                    modelScore=score, flagged=score > phishing_model["threshold"])
+            except Exception:
+                finding["warnings"].append("URL model assessment unavailable.")
+        return finding
     except (ValueError, ArithmeticError, UnicodeError):
         raise HTTPException(400, "Unsupported or ambiguous simulated payload.") from None

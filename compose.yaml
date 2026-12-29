@@ -13,14 +13,26 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:8025:8025"
   risk:
-    build: ./fraud-service
-    mem_limit: 384m
+    build:
+      context: .
+      dockerfile: fraud-service/Dockerfile
+    mem_limit: 1g
     read_only: true
+    tmpfs:
+      - /tmp
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
+      RISK_SCORER: ${RISK_SCORER:-auto}
+      RISK_MODEL_PATH: /models/selected.joblib
+      ML_CODE_DIR: /service/mlcore
+      MPLCONFIGDIR: /tmp/matplotlib
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready')"]
       interval: 5s
       timeout: 3s
       retries: 12
@@ -30,6 +42,13 @@ services:
       db:
         condition: service_healthy
     environment:
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_AUTH: ${SMTP_AUTH:-false}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      SMTP_FROM: ${SMTP_FROM:-securepay@localhost}
       RISK_URL: http://risk:8000
       RISK_MODE: ${RISK_MODE:-SHADOW}
       RISK_TIMEOUT_MS: "1500"

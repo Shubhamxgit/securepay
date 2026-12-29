@@ -50,3 +50,16 @@ node_modules/
 .venv/
 __pycache__/
 *.pyc
+/securepay-ml/data/*
+!/securepay-ml/data/.gitkeep
+/securepay-ml/models/*
+!/securepay-ml/models/.gitkeep
+!/securepay-ml/models/selected.joblib
+!/securepay-ml/models/feature-schema.json
+!/securepay-ml/models/calibrator.joblib
+!/securepay-ml/models/preprocessing.joblib
+!/securepay-ml/models/preprocessing.json
+!/securepay-ml/models/model-version.txt
+!/securepay-ml/models/phishing-url.joblib
+/securepay-ml/results/**/*.pt
+/securepay-ml/results/**/*.joblib

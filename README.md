@@ -4,9 +4,9 @@ A Java 21 wallet simulation for studying payment correctness and review decision
 
 ![SecurePay dashboard](docs/overview.png)
 
-## Payment insights and mock scoring
+## Payment insights and risk scoring
 
-Open **Insights** for live spending windows and assessment reasons. The Payments page can check a fictional URL or QR image offline. By default Java rules control settlement and FastAPI supplies a shadow comparison. The percentage shows illustrative points on a 100-point scale. There is no trained model.
+Open **Insights** for live spending windows and assessment reasons. The Payments page can check a fictional URL or QR image offline. By default Java rules control settlement and FastAPI supplies a shadow comparison. The service loads the trusted benchmark model when available and otherwise uses the demo scorer. The display distinguishes a calibrated benchmark estimate from a risk index.
 
 See [risk integration and test instructions](docs/risk-integration.md) and [the FastAPI contract](docs/risk-openapi.json).
 
@@ -43,6 +43,8 @@ For direct Java startup, supply SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAM
 ## Project guide
 
 - [Report and viva](docs/report.md)
+- [ML notebook, experiments and deployment](securepay-ml/README.md)
+- [Measured research summary](securepay-ml/results/research-report.md)
 - [Architecture and policy](docs/architecture.md)
 - [Database design](docs/database-design.md)
 - [API contract](docs/api-contract.md)
@@ -51,4 +53,4 @@ For direct Java startup, supply SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAM
 
 ![Reviewer queue](docs/review.png)
 
-The score is an illustrative rule total. The project has no trained model, performance estimates, real payment integration or production security certification. Use it locally. Before sharing historical Git commits, rotate any previously committed database password still in use.
+The trained model and its measured results use synthetic benchmarks. Real payment integration and production security certification are outside this academic project. Use it locally. Before sharing historical Git commits, rotate any previously committed database password still in use.

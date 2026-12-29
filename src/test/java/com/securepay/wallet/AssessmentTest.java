@@ -50,4 +50,19 @@ class AssessmentTest {
         assertTrue(result.stale().needsHold());
         assertNull(result.stale().prediction());
     }
+    @Test void versionedModelRequiresBoundedProbabilityAndMatchingHistory() throws Exception {
+        var valid=remote("""
+            {"modelVersion":"securepay-behaviour-v2-fixture","featureVersion":"wallet-v2",
+             "historyCount":0,"riskIndex":42,"fraudProbabilityPct":42.5,"riskLevel":"MEDIUM",
+             "recommendedAction":"VERIFY","reasons":["Amount signal"],"observations":[]}
+            """,0,Mode.SHADOW);
+        assertEquals("OK",valid.status());
+        var invalid=remote("""
+            {"modelVersion":"securepay-behaviour-v2-fixture","featureVersion":"wallet-v2",
+             "historyCount":0,"riskIndex":42,"fraudProbabilityPct":101,
+             "recommendedAction":"APPROVED","reasons":["Amount signal"],"riskLevel":"LOW","observations":[]}
+            """,0,Mode.REQUIRED);
+        assertEquals("INVALID",invalid.status());
+        assertTrue(invalid.needsHold());
+    }
 }

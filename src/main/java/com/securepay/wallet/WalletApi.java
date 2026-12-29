@@ -15,7 +15,8 @@ class WalletApi {
     private final JdbcTemplate db;
     private final Ledger ledger;
     private final Assessment service;
-    WalletApi(JdbcTemplate db,Ledger ledger,Assessment service){this.service=service;this.db=db;this.ledger=ledger;}
+    private final PaymentOtp otp;
+    WalletApi(JdbcTemplate db,Ledger ledger,Assessment service,PaymentOtp otp){this.otp=otp;this.service=service;this.db=db;this.ledger=ledger;}
     record Entry(String name,String reference){}
     record Review(String action,String reason){}
     private String actor(Authentication auth,boolean admin){
@@ -66,7 +67,24 @@ class WalletApi {
     }
     @PostMapping("/payments")
     Map<?,?> pay(Authentication auth,@RequestHeader("Idempotency-Key") String key,@RequestBody Payment p){
-        return ledger.submit(actor(auth,false),key,p);
+        String owner=actor(auth,false);
+        var result=ledger.submit(owner,key,p);
+        if("OTP".equals(result.get("decision")) && "VERIFY".equals(result.get("status"))){
+            try {otp.send(owner,(String)result.get("id"));result.put("emailStatus","SENT");}
+            catch(ResponseStatusException ex){result.put("emailStatus","RETRY_AVAILABLE");}
+        }
+        return result;
+    }
+    record Code(String code){}
+    @PostMapping("/payments/{id}/otp")
+    Map<?,?> resend(Authentication auth,@PathVariable String id){
+        otp.send(actor(auth,false),id);
+        return Map.of("emailStatus","SENT");
+    }
+    @PostMapping("/payments/{id}/otp/verify")
+    Map<?,?> verifyCode(Authentication auth,@PathVariable String id,@RequestBody Code code){
+        otp.verify(actor(auth,false),id,code.code());
+        return ledger.view(id);
     }
     @PostMapping("/payments/{id}/verify")
     Map<?,?> verify(Authentication auth,@PathVariable String id,@RequestBody Review r){

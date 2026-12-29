@@ -17,9 +17,19 @@ class Assessment {
     enum Mode { RULES, SHADOW, REQUIRED }
     record Features(BigDecimal amount, long historyCount, BigDecimal meanAmount, long priorRecipient,
                     long recent10m, long count24h, BigDecimal total24h, long count7d, BigDecimal total7d,
-                    long count30d, BigDecimal total30d, Long gapSeconds, long distinctRecipients) {}
+                    long count30d, BigDecimal total30d, Long gapSeconds, long distinctRecipients,
+                    String featureVersion, Long timestamp, Double medianAmount, Double stdAmount,
+                    Double madAmount, Double totalAmount, long count1h, double hourShare) {
+        Features(BigDecimal amount, long historyCount, BigDecimal meanAmount, long priorRecipient,
+                 long recent10m, long count24h, BigDecimal total24h, long count7d, BigDecimal total7d,
+                 long count30d, BigDecimal total30d, Long gapSeconds, long distinctRecipients) {
+            this(amount,historyCount,meanAmount,priorRecipient,recent10m,count24h,total24h,count7d,
+                total7d,count30d,total30d,gapSeconds,distinctRecipients,"wallet-v1",null,null,null,null,null,0,0);
+        }
+    }
     record Prediction(String modelVersion, Integer riskIndex, List<String> reasons,
-                      String recommendedAction, BigDecimal fraudProbabilityPct) {}
+                      String recommendedAction, BigDecimal fraudProbabilityPct, String featureVersion,
+                      String riskLevel, Long historyCount, List<String> observations) {}
     record Evidence(String featureVersion, Mode mode, String status, Features features, Prediction prediction, long latencyMs) {
         boolean needsHold(){
             return mode==Mode.REQUIRED && (prediction==null || !prediction.recommendedAction().equals("APPROVED"));
@@ -27,7 +37,8 @@ class Assessment {
         Evidence stale(){return new Evidence(featureVersion,mode,"STALE",features,null,latencyMs);}
     }
     record Scan(String text,String image,String expectedRecipient,String expectedAmount) {}
-    record Finding(String kind,String subject,List<String> warnings) {}
+    record PhishingAssessment(String modelVersion,Double modelScore,Boolean flagged) {}
+    record Finding(String kind,String subject,List<String> warnings,PhishingAssessment phishingAssessment) {}
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final Mode mode;
@@ -46,7 +57,7 @@ class Assessment {
         http=HttpClient.newBuilder().connectTimeout(timeout).build();
     }
     Features features(String owner,String recipient,BigDecimal amount,OffsetDateTime now){
-        return db.queryForObject("""
+        var basic=db.queryForObject("""
             select count(*), avg(amount), count(case when recipient=? then 1 end),
               count(case when settled_at>=? then 1 end),
               count(case when settled_at>=? then 1 end),sum(case when settled_at>=? then amount else 0 end),
@@ -63,6 +74,30 @@ class Assessment {
                     last==null?null:Duration.between(last,now).toSeconds(),rs.getLong(12));
             },recipient,now.minusMinutes(10),now.minusDays(1),now.minusDays(1),now.minusDays(7),now.minusDays(7),
               now.minusDays(30),now.minusDays(30),owner,now);
+        // The model receives aggregates only. No customer or recipient identifiers leave Java.
+        record Event(double amount, OffsetDateTime time) {}
+        var events=db.query("""
+            select amount,settled_at from sp_transfer
+            where owner_id=? and status='COMPLETED' and settled_at < ?
+            """,(rs,n)->new Event(rs.getDouble(1),rs.getObject(2,OffsetDateTime.class)),owner,now);
+        var amounts=events.stream().mapToDouble(Event::amount).sorted().toArray();
+        Double med=median(amounts);
+        double mean=basic.meanAmount()==null?0:basic.meanAmount().doubleValue();
+        var deviations=Arrays.stream(amounts).map(a->Math.abs(a-(med==null?0:med))).sorted().toArray();
+        double variance=Arrays.stream(amounts).map(a->(a-mean)*(a-mean)).sum();
+        long hourCount=events.stream().filter(e->e.time().withOffsetSameInstant(ZoneOffset.UTC).getHour()
+            ==now.withOffsetSameInstant(ZoneOffset.UTC).getHour()).count();
+        long hourWindow=events.stream().filter(e->!e.time().isBefore(now.minusHours(1))).count();
+        return new Features(basic.amount(),basic.historyCount(),basic.meanAmount(),basic.priorRecipient(),
+            basic.recent10m(),basic.count24h(),basic.total24h(),basic.count7d(),basic.total7d(),
+            basic.count30d(),basic.total30d(),basic.gapSeconds(),basic.distinctRecipients(),
+            "wallet-v2",now.toEpochSecond(),med,amounts.length==0?null:Math.sqrt(variance/amounts.length),
+            median(deviations),Arrays.stream(amounts).sum(),hourWindow,
+            amounts.length==0?0:(double)hourCount/amounts.length);
+    }
+    private static Double median(double[] sorted){
+        int n=sorted.length;
+        return n==0?null:(sorted[(n-1)/2]+sorted[n/2])/2;
     }
     String encode(Evidence e){return json.writeValueAsString(e);}
     private <T> T post(String path,Object body,Class<T> type) throws Exception {
@@ -78,7 +113,15 @@ class Assessment {
     Finding scan(Scan s){
         if((s.image()!=null && s.image().length()>1400000) || (s.text()!=null && s.text().length()>2048))
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,"Input too large.");
-        try{return post("/v1/scan",s,Finding.class);}
+        try{
+            var finding=post("/v1/scan",s,Finding.class);
+            var phishing=finding.phishingAssessment();
+            if(phishing!=null && (!"phiusiil-url-v1".equals(phishing.modelVersion()) ||
+                phishing.modelScore()==null || !Double.isFinite(phishing.modelScore()) ||
+                phishing.modelScore()<0 || phishing.modelScore()>1 || phishing.flagged()==null))
+                throw new IllegalStateException();
+            return finding;
+        }
         catch(ResponseStatusException ex){throw ex;}
         catch(Exception ex){
             if(ex instanceof InterruptedException)Thread.currentThread().interrupt();
@@ -87,12 +130,20 @@ class Assessment {
     }
     Evidence predict(Features f){
         long start=System.nanoTime();
-        if(mode==Mode.RULES)return new Evidence("wallet-v1",mode,"DISABLED",f,null,0);
+        if(mode==Mode.RULES)return new Evidence("wallet-v2",mode,"DISABLED",f,null,0);
         Prediction p=null;
         String status="UNAVAILABLE";
         try{
             var result=post("/v1/assess",f,Prediction.class);
-            if(result!=null && "mock-v1".equals(result.modelVersion()) && result.fraudProbabilityPct()==null &&
+            boolean versionOk=result!=null && ("mock-v1".equals(result.modelVersion()) && result.fraudProbabilityPct()==null ||
+                result.modelVersion()!=null && result.modelVersion().startsWith("securepay-behaviour-v2-") &&
+                "wallet-v2".equals(result.featureVersion()) && Objects.equals(result.historyCount(),f.historyCount()) &&
+                result.riskLevel()!=null && Set.of("LOW","MEDIUM","HIGH","VERY_HIGH").contains(result.riskLevel()) &&
+                result.observations()!=null && result.observations().size()<=8 &&
+                result.observations().stream().allMatch(r->r!=null && !r.isBlank() && r.length()<=256) &&
+                (result.fraudProbabilityPct()==null || result.fraudProbabilityPct().signum()>=0 &&
+                 result.fraudProbabilityPct().compareTo(BigDecimal.valueOf(100))<=0));
+            if(versionOk &&
                 result.riskIndex()!=null && result.riskIndex()>=0 && result.riskIndex()<=100 &&
                 Set.of("APPROVED","VERIFY","ON_HOLD","REJECTED").contains(result.recommendedAction()) &&
                 result.reasons()!=null && !result.reasons().isEmpty() && result.reasons().size()<=8 &&
@@ -103,6 +154,6 @@ class Assessment {
         }catch(Exception ex){
             if(ex instanceof InterruptedException) Thread.currentThread().interrupt();
         }
-        return new Evidence("wallet-v1",mode,status,f,p,(System.nanoTime()-start)/1_000_000);
+        return new Evidence("wallet-v2",mode,status,f,p,(System.nanoTime()-start)/1_000_000);
     }
 }

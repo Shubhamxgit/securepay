@@ -2,13 +2,13 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SecurePay shadow assessment",
-    "version": "1.0"
+    "version": "2.0"
   },
   "paths": {
-    "/ready": {
+    "/health": {
       "get": {
         "summary": "Health",
-        "operationId": "health_ready_get",
+        "operationId": "health_health_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -21,10 +21,10 @@
         }
       }
     },
-    "/health": {
+    "/ready": {
       "get": {
-        "summary": "Health",
-        "operationId": "health_health_get",
+        "summary": "Ready",
+        "operationId": "ready_ready_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -94,7 +94,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ScanResult"
+                }
               }
             }
           },
@@ -194,6 +196,89 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Distinctrecipients"
+          },
+          "featureVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Featureversion"
+          },
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestamp"
+          },
+          "medianAmount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Medianamount"
+          },
+          "stdAmount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stdamount"
+          },
+          "madAmount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Madamount"
+          },
+          "totalAmount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totalamount"
+          },
+          "count1h": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count1H",
+            "default": 0
+          },
+          "hourShare": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Hourshare",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -228,6 +313,31 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "PhishingResult": {
+        "properties": {
+          "modelVersion": {
+            "type": "string",
+            "title": "Modelversion"
+          },
+          "modelScore": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Modelscore"
+          },
+          "flagged": {
+            "type": "boolean",
+            "title": "Flagged"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelVersion",
+          "modelScore",
+          "flagged"
+        ],
+        "title": "PhishingResult"
+      },
       "Result": {
         "properties": {
           "modelVersion": {
@@ -252,8 +362,57 @@
             "title": "Recommendedaction"
           },
           "fraudProbabilityPct": {
-            "type": "null",
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Fraudprobabilitypct"
+          },
+          "featureVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Featureversion"
+          },
+          "riskLevel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risklevel"
+          },
+          "historyCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Historycount"
+          },
+          "observations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Observations"
           }
         },
         "type": "object",
@@ -318,6 +477,42 @@
         },
         "type": "object",
         "title": "Scan"
+      },
+      "ScanResult": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "phishingAssessment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhishingResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "subject",
+          "warnings"
+        ],
+        "title": "ScanResult"
       },
       "ValidationError": {
         "properties": {

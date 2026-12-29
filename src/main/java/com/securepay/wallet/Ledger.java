@@ -129,19 +129,41 @@ public class Ledger {
         var previous=evidence.features();
         if(current.historyCount()!=previous.historyCount() || current.recent10m()!=previous.recent10m() ||
            current.count24h()!=previous.count24h() || current.count7d()!=previous.count7d() ||
-           current.count30d()!=previous.count30d()) evidence=evidence.stale();
+           current.count30d()!=previous.count30d() || current.count1h()!=previous.count1h() ||
+           !Objects.equals(current.timestamp()/3600,previous.timestamp()/3600)) evidence=evidence.stale();
         Risk risk=assess(current);
-        if(evidence.needsHold() && !"REJECTED".equals(risk.decision())){
-            risk=new Risk(risk.score(),"ON_HOLD",risk.reasons()+" • Assessment requires review ("+evidence.status()+")");
+        String band=null;
+        var prediction=evidence.prediction();
+        if(evidence.mode()==Assessment.Mode.REQUIRED && "OK".equals(evidence.status()) &&
+           prediction!=null && prediction.fraudProbabilityPct()!=null){
+            band=PaymentBands.classify(prediction.fraudProbabilityPct()).name();
+            String action=switch(band){
+                case "WARN", "OTP" -> "VERIFY";
+                case "REJECT" -> "REJECTED";
+                default -> "APPROVED";
+            };
+            risk=new Risk(risk.score(),action,"Model probability policy: "+band);
+        }
+        if(band==null && evidence.needsHold() && !"REJECTED".equals(risk.decision())){
+            // Verification is permitted only for a valid, current recommendation.
+            // Model rejection is escalated to a human reviewer.
+            String decision=evidence.prediction()!=null && "VERIFY".equals(evidence.prediction().recommendedAction())
+                && ("APPROVED".equals(risk.decision()) || "VERIFY".equals(risk.decision()))
+                ? "VERIFY" : "ON_HOLD";
+            risk=new Risk(risk.score(),decision,risk.reasons()+" • Assessment requires review ("+evidence.status()+")");
         }
         db.update("update sp_transfer set assessment=? where id=?",service.encode(evidence),tx);
         audit(owner,tx,"ASSESSMENT",evidence.mode()+" / "+evidence.status());
-        db.update("update sp_transfer set score=?,reasons=?,decision=? where id=?",risk.score(),risk.reasons(),risk.decision(),tx);
+        db.update("update sp_transfer set score=?,reasons=?,decision=? where id=?",risk.score(),risk.reasons(),band==null?risk.decision():band,tx);
         finish(owner,owner,tx,p,risk.decision(),risk.reasons(),accounts);
         return view(tx);
     }
     @Transactional
     public Map<String,Object> resolve(String actor,String tx,boolean admin,String action,String reason){
+        return resolve(actor,tx,admin,action,reason,false);
+    }
+    @Transactional
+    public Map<String,Object> resolve(String actor,String tx,boolean admin,String action,String reason,boolean otpVerified){
         if(!"APPROVE".equals(action) && !"REJECT".equals(action)) throw new ResponseStatusException(BAD_REQUEST,"Select approve or reject.");
         String detail=label(reason);
         var owners=db.queryForList("select owner_id from sp_transfer where id=?",String.class,tx);
@@ -150,6 +172,8 @@ public class Ledger {
         lockUser(owner);
         var row=db.queryForMap("select * from sp_transfer where id=? for update",tx);
         if(!(admin?"ON_HOLD":"VERIFY").equals(row.get("status"))) throw conflict("This payment cannot be resolved here.");
+        if(!admin && "OTP".equals(row.get("decision")) && "APPROVE".equals(action) && !otpVerified)
+            throw new ResponseStatusException(FORBIDDEN,"Email verification required.");
         var p=new Payment((String)row.get("sender"),(String)row.get("recipient"),(BigDecimal)row.get("amount"));
         boolean approve="APPROVE".equals(action);
         audit(actor,tx,admin?"REVIEWED":"USER_CONFIRMATION",detail);

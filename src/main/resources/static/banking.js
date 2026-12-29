@@ -82,13 +82,15 @@ function table(items){
 function evidence(t){
   if(!t.assessment || incoming(t))return "";
   const e=JSON.parse(t.assessment), p=e.prediction, f=e.features;
+  const fixture=p?.modelVersion==="securepay-behaviour-v2-classroom";
   const status={UNAVAILABLE:"Scoring unavailable",STALE:"History changed before settlement",INVALID:"Invalid scoring response",DISABLED:"Rules only"};
   return `<section class="explain"><div class="eyebrow">${esc(e.mode)} · ${e.latencyMs} ms</div>
-    ${p?`<h3>Mock risk index · ${p.riskIndex}% of scale</h3>
-    <meter aria-label="Mock risk index" min="0" max="100" value="${p.riskIndex}"></meter>
-    <small>Illustrative points, not a fraud probability. ${esc(p.modelVersion)}</small>
+    ${p?`<h3>${p.fraudProbabilityPct!=null?(fixture?"Classroom scenario · ":"Estimated fraud probability · ")+esc(p.fraudProbabilityPct)+"%":"Risk index · "+esc(p.riskIndex)+" / 100"}</h3>
+    <meter aria-label="Risk score" min="0" max="100" value="${p.fraudProbabilityPct??p.riskIndex}"></meter>
+    <small>${fixture?"Fixed test score. No ML inference.":p.fraudProbabilityPct!=null?"Calibrated on synthetic benchmark data.":"Index on a 100-point scale."} ${esc(p.modelVersion)}</small>
     <ul>${p.reasons.map(r=>`<li>${esc(r)}</li>`).join("")}</ul>
-    <p>Mock recommendation · ${esc(p.recommendedAction)}</p>`:`<p>${esc(status[e.status]||"No assessment")}</p>`}
+    ${p.observations?.length?`<small>History observations</small><ul>${p.observations.map(r=>`<li>${esc(r)}</li>`).join("")}</ul>`:""}
+    <p>Assessment recommendation · ${esc(p.recommendedAction)}</p>`:`<p>${esc(status[e.status]||"No assessment")}</p>`}
     <small>At scoring time · ${f.historyCount} prior payments · ${f.priorRecipient} to this recipient${f.historyCount?" · Average "+money(f.meanAmount):""}</small>
     <p>${e.mode==="SHADOW"?"Only Java rules determined this decision.":e.mode==="REQUIRED"?"Uncertain assessments require review.":"Java rules only."}</p></section>`;
 }
@@ -98,12 +100,12 @@ function insights(f){
   main.innerHTML=title("Payment insights","Your completed outgoing payments across all accounts. Refresh this tab to update.")+
     `<div class="stats">${cards.map(([label,value])=>`<div class="card"><div class="label">${label}</div><div class="stat">${value}</div></div>`).join("")}</div>
     <div class="grid"><section class="card"><h2>Decision history</h2>
-    <p class="muted">Open a record to compare the Java decision with its mock assessment.</p>
+    <p class="muted">Open a record to compare the Java decision with its assessment.</p>
     ${table(outgoing.slice(0,10))}</section><aside><section class="card"><h2>Spending windows</h2>
     ${[["24 hours","24h"],["7 days","7d"],["30 days","30d"]].map(([label,k])=>`<div class="item"><h3>${label} · ${money(f["total"+k])}</h3>
     <meter aria-label="${label} share of monthly spending" min="0" max="${f.total30d||1}" value="${f["total"+k]}"></meter>${f["count"+k]} payments</div>`).join("")}
     <p>${f.gapSeconds===null?"No settled history yet.":"Last payment "+Math.floor(f.gapSeconds/60)+" minutes ago."}</p></section>
-    <section class="card"><h2>Latest assessment</h2>${outgoing.length?evidence(outgoing[0])||"No mock evidence recorded.":"Make a simulated payment to see its signals."}</section></aside></div>`;
+    <section class="card"><h2>Latest assessment</h2>${outgoing.length?evidence(outgoing[0])||"No assessment recorded.":"Make a simulated payment to see its signals."}</section></aside></div>`;
 }
 function scanner(){
   $("#main").insertAdjacentHTML("beforeend",`<section class="card"><h2>Check a QR code or URL</h2>
@@ -133,21 +135,40 @@ function scanner(){
     const result=await api("scan",data);
     if(rev!==revision)return;
     output.innerHTML=`<h3>${esc(result.kind)} · ${esc(result.subject)}</h3>
-    <p>${result.warnings.map(esc).join(" ")||"No configured warning triggered. This does not verify safety."}</p>`;
+    <p>${result.warnings.map(esc).join(" ")||"No configured warning triggered. This does not verify safety."}</p>
+    ${result.phishingAssessment?`<p>URL model · ${result.phishingAssessment.flagged?"Flagged":"Below threshold"}
+      · score ${esc(result.phishingAssessment.modelScore)} <small>Uncalibrated benchmark score</small></p>`:""}`;
   });
 }
 function details(t){
   const decision=admin() || t.status==="VERIFY";
+  const needsOtp=!admin() && t.status==="VERIFY" && t.decision==="OTP";
+  const warning=t.decision==="WARN";
+  const band=["WARN","OTP","REJECT","APPROVE"].includes(t.decision) && t.status!=="COMPLETED" && !(t.status==="REJECTED" && t.decision!=="REJECT");
   $("dialog div").innerHTML=`<h2>${admin()?"Review held payment":"Payment details"}</h2>${state(t)}
     <div class="amount">${money(t.amount)}</div>
-    <div class="note">${incoming(t)?"Incoming transfer":`<strong>Rule score ${t.score}/100 · ${esc(t.policy)}</strong><p>${esc(t.reasons)}</p>Initial decision · ${t.decision.replaceAll("_"," ")}`}</div>
+    <div class="note">${incoming(t)?"Incoming transfer":band?({WARN:"Warning · Check the recipient and amount before continuing.",OTP:"Email verification required. No funds have moved.",REJECT:"Payment blocked above 80%. No funds moved.",APPROVE:"Payment approved."}[t.decision]):`<strong>Rule score ${t.score}/100 · ${esc(t.policy)}</strong><p>${esc(t.reasons)}</p>Initial decision · ${t.decision.replaceAll("_"," ")}`}</div>
     ${evidence(t)}<dl><dt>From</dt><dd>${esc(t.accountReference)}</dd><dt>To</dt><dd>${esc(t.beneficiaryReference)}</dd>
     <dt>Time</dt><dd>${date(t.createdAt)}</dd><dt>Transaction ID</dt><dd>${t.id}</dd></dl>
-    ${decision?`<form id="decision">${admin()?'<label>Review reason<input required name="reason" maxlength="80"></label>':'<p>Simulated verification. Confirm only if you intended this transfer.</p>'}
+    ${needsOtp?`<p>Enter the six-digit code sent to your registered email.</p>
+    <form id="otp-form"><label>Email code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>
+    <button class="primary">Verify and pay</button></form><button id="resend-otp" class="secondary">Send another code</button>`:
+    decision?`<form id="decision">${admin()?'<label>Review reason<input required name="reason" maxlength="80"></label>':warning?'<p>Only continue if you recognize this payment.</p>':'<p>Simulated verification. Confirm only if you intended this transfer.</p>'}
     <button class="primary" value="APPROVE">${admin()?"Approve":"Confirm payment"}</button>
     <button class="secondary" value="REJECT">Reject</button></form>`:""}<p role="alert" id="issue"></p>`;
   dialog.showModal();
-  if(decision)bind("#decision",async(data,action)=>{
+  if(needsOtp){
+    bind("#otp-form",async data=>{
+      await api("payments/"+t.id+"/otp/verify",data);
+      dialog.close();notify("Email verified. Payment completed.");await render();
+    });
+    $("#resend-otp").onclick=async()=>{
+      try{await api("payments/"+t.id+"/otp",{});notify("Code sent.");}
+      catch(e){$("#issue").textContent=e.message;}
+    };
+    if(t.emailStatus==="RETRY_AVAILABLE")$("#issue").textContent="Check your inbox or request a new code after 60 seconds.";
+  }
+  if(decision && !needsOtp)bind("#decision",async(data,action)=>{
     const result=await api(admin()?"admin/fraud-cases/"+t.id:"payments/"+t.id+"/verify",{...data,action},admin()?"PATCH":"POST");
     dialog.close();notify("Payment "+result.status.toLowerCase());await render();
   });
@@ -193,7 +214,12 @@ function payment(){
   <aside class="card"><div class="eyebrow">Rules v1</div><h2>What happens next?</h2>
   <p>Amount, recipient history and recent activity determine whether a payment goes through, needs confirmation, waits for review or is rejected.</p>
   <small>Illustrative rules only. Scores are not fraud probabilities.</small></aside></div>`;
-  scanner();
+  if(location.port==="8083"){
+    $("main aside").innerHTML=`<div class="eyebrow">Classroom simulation</div><h2>Choose a test payment</h2>
+      <p>₹500 · 50% · Warning only</p><p>₹700 · 70% · Email code</p><p>₹900 · 90% · Blocked</p>
+      <p>Fixed test scores. Other amounts use 10%. No model inference.</p>
+      <a target="_blank" rel="noopener" href="http://127.0.0.1:8026">Open local demo inbox ↗</a>`;
+  }else scanner();
   if(!$("#payment"))return;
   bind("#payment",async d=>{
     const slot="pending:"+user.email;

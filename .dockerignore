@@ -5,3 +5,17 @@
 !pom.xml
 !src/
 !src/**
+!fraud-service/
+!fraud-service/app.py
+!fraud-service/test_app.py
+!fraud-service/requirements.txt
+!fraud-service/Dockerfile
+!securepay-ml/
+securepay-ml/**
+!securepay-ml/src/
+!securepay-ml/src/*.py
+!securepay-ml/models/
+securepay-ml/models/**
+!securepay-ml/models/.gitkeep
+!securepay-ml/models/selected.joblib
+!securepay-ml/models/phishing-url.joblib

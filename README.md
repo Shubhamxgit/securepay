@@ -19,6 +19,20 @@ See [risk integration and test instructions](docs/risk-integration.md) and [the 
 
 Use fictional details only. The app binds its published port to localhost. Keep .env.wallet and Access.local.txt private. The first file holds local database and bootstrap settings. The second contains disposable demo logins. Preserve both with the database. Changing the bootstrap values does not rotate existing passwords. If startup fails, check Docker Desktop, available disk space, port 8082 and the following commands from the repository directory.
 
+### Classroom payment walkthrough
+
+Run `Present.cmd` once to generate `Access.local.txt`, then run `Classroom.cmd` and open [the classroom app](http://127.0.0.1:8083). Ananya (`ananya@securepay.invalid`) and Rohan (`rohan@securepay.invalid`) use the Customer password from the local file. The admin (`reviewer@securepay.invalid`) uses the Reviewer password. Both customers have starting balances, each other as saved recipients, and sample transfer history. The admin queue starts with one payment awaiting review. Restarting the disposable classroom container resets the data.
+
+Sign in as Ananya, open Make a payment, and send one of these amounts to Rohan. The percentage is a fixed classroom test value. The [local demo inbox](http://127.0.0.1:8026) receives the verification codes.
+
+| Amount | Classroom fraud chance | Result |
+| --- | ---: | --- |
+| ₹350 | 35% | Approved |
+| ₹550 | 55% | Warning and confirmation |
+| ₹650 | 65% | Email verification code |
+| ₹750 | 75% | Email verification code |
+| ₹850 | 85% | Blocked |
+
 ~~~powershell
 docker compose --env-file .env.wallet ps
 docker compose --env-file .env.wallet logs --tail 60 app

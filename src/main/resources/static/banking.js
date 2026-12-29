@@ -216,8 +216,9 @@ function payment(){
   <small>Illustrative rules only. Scores are not fraud probabilities.</small></aside></div>`;
   if(location.port==="8083"){
     $("main aside").innerHTML=`<div class="eyebrow">Classroom simulation</div><h2>Choose a test payment</h2>
-      <p>₹500 · 50% · Warning only</p><p>₹700 · 70% · Email code</p><p>₹900 · 90% · Blocked</p>
-      <p>Fixed test scores. Other amounts use 10%. No model inference.</p>
+      <p>₹350 · 35% · Approved</p><p>₹550 · 55% · Warning</p><p>₹650 · 65% · Email code</p>
+      <p>₹750 · 75% · Email code</p><p>₹850 · 85% · Blocked</p>
+      <p>Fixed classroom scores. Other amounts use 10%.</p>
       <a target="_blank" rel="noopener" href="http://127.0.0.1:8026">Open local demo inbox ↗</a>`;
   }else scanner();
   if(!$("#payment"))return;

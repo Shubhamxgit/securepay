@@ -59,6 +59,7 @@ public class Identity {
         return uid;
     }
     @Bean ApplicationRunner fixtures(@Value("${SECUREPAY_DEMO_PASSWORD:}") String password,
+                                     @Value("${securepay.classroom:false}") boolean classroom,
                                      org.springframework.transaction.support.TransactionTemplate transaction){
         return args -> {
             if(password.isBlank()) return;
@@ -66,13 +67,36 @@ public class Identity {
             transaction.executeWithoutResult(status -> {
                 if(db.queryForObject("select count(*) from sp_user where email='ananya@securepay.invalid'",Integer.class)>0) return;
                 String customer=create("Ananya Sharma","ananya@securepay.invalid",password,"USER");
-                String recipient=create("Rohan Mehta","rohan@securepay.invalid",id(),"USER");
-                account(db,customer,"Savings",new BigDecimal("100000.00"));
+                String recipient=create("Rohan Mehta","rohan@securepay.invalid",classroom ? password : id(),"USER");
+                String from=account(db,customer,"Savings",new BigDecimal("100000.00"));
                 account(db,customer,"Everyday",new BigDecimal("12400.00"));
                 String to=account(db,recipient,"Savings",BigDecimal.ZERO);
                 db.update("insert into sp_contact(owner_id,ref,label) values(?,?,?)",customer,to,"Rohan Mehta");
+                if (classroom) {
+                    db.update("insert into sp_contact(owner_id,ref,label) values(?,?,?)",recipient,from,"Ananya Sharma");
+                    classroomTransfer(customer,from,to,"240.00","COMPLETED","APPROVED",15,3);
+                    classroomTransfer(customer,from,to,"380.00","COMPLETED","APPROVED",20,2);
+                    classroomTransfer(recipient,to,from,"120.00","COMPLETED","APPROVED",15,1);
+                    classroomTransfer(customer,from,to,"2800.00","ON_HOLD","ON_HOLD",70,1);
+                }
             });
         };
+    }
+    private void classroomTransfer(String owner,String from,String to,String value,String status,
+                                   String decision,int score,int daysAgo){
+        String transfer=id();
+        BigDecimal amount=new BigDecimal(value);
+        var timestamp=java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).minusDays(daysAgo);
+        db.update("""
+            insert into sp_transfer(id,owner_id,request_key,sender,recipient,amount,status,score,reasons,policy,decision,created_at)
+            values(?,?,?,?,?,?,?,?,?,'classroom-fixture',?,?)
+            """,transfer,owner,"classroom-"+transfer,from,to,amount,status,score,"Sample classroom transaction",decision,timestamp);
+        if ("COMPLETED".equals(status)) {
+            db.update("update sp_account set balance=balance-? where ref=?",amount,from);
+            db.update("update sp_account set balance=balance+? where ref=?",amount,to);
+        }
+        db.update("insert into sp_audit(actor,transfer_id,event_type,detail,created_at) values(?,?,?,?,?)",
+            owner,transfer,status,"Sample classroom transaction",timestamp);
     }
     @Bean ApplicationRunner reviewer(@Value("${SECUREPAY_ADMIN_PASSWORD:}") String password){
         return args -> {

@@ -20,7 +20,10 @@ async function register(name){
   assert(reference);
   const {token}=await req("auth/login",null,data);
   const profile=await req("users/me",token);
-  assert.deepEqual(Object.keys(profile).sort(),["email","name","role"]);
+  assert.deepEqual(Object.keys(profile).sort(),["demoInboxUrl","email","name","paymentBands","riskMode","role"]);
+  assert.equal(profile.email,data.email);
+  assert.equal(profile.name,name);
+  assert.equal(profile.riskMode,"SHADOW");
   assert.equal(profile.role,"USER");
   return {token,reference,data};
 }

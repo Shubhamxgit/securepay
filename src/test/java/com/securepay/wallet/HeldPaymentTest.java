@@ -28,17 +28,18 @@ class HeldPaymentTest {
         db.update("insert into sp_user(id,email,display_name,password_hash,user_role) values(?,?,?,?,?)",
             "held-b","held-b@example.invalid","B","unused","USER");
         db.update("insert into sp_account(ref,owner_id,label,balance) values(?,?,?,?)",
-            "held-sender","held-a","A",new BigDecimal("1000"));
+            "held-sender","held-a","A",new BigDecimal("100000"));
         db.update("insert into sp_account(ref,owner_id,label,balance) values(?,?,?,?)",
             "held-recipient","held-b","B",BigDecimal.ZERO);
         db.update("insert into sp_contact(owner_id,ref,label) values(?,?,?)",
             "held-a","held-recipient","B");
-        var payment=new Ledger.Payment("held-sender","held-recipient",new BigDecimal("10.00"));
+        // This amount would be rejected by the rules-only policy.
+        var payment=new Ledger.Payment("held-sender","held-recipient",new BigDecimal("50000.00"));
         var first=ledger.submit("held-a","held-key-001",payment);
         assertEquals("ON_HOLD",first.get("status"));
         var replay=ledger.submit("held-a","held-key-001",payment);
         assertEquals(first.get("id"),replay.get("id"));
-        assertEquals(0,new BigDecimal("1000").compareTo(db.queryForObject(
+        assertEquals(0,new BigDecimal("100000").compareTo(db.queryForObject(
             "select balance from sp_account where ref='held-sender'",BigDecimal.class)));
         assertEquals(0,BigDecimal.ZERO.compareTo(db.queryForObject(
             "select balance from sp_account where ref='held-recipient'",BigDecimal.class)));

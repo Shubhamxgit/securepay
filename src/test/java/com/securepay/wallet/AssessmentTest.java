@@ -44,11 +44,19 @@ class AssessmentTest {
     }
     @Test void stalePredictionCannotApprove() throws Exception {
         var result=remote("""
-            {"riskIndex":10,"reasons":["signal"],"recommendedAction":"APPROVED","modelVersion":"mock-v1"}
+            {"riskIndex":10,"fraudProbabilityPct":10,"reasons":["signal"],"recommendedAction":"APPROVED",
+             "modelVersion":"securepay-behaviour-v2-test","featureVersion":"wallet-v2","historyCount":0,
+             "riskLevel":"LOW","observations":[]}
             """,0,Mode.REQUIRED);
         assertFalse(result.needsHold());
         assertTrue(result.stale().needsHold());
         assertNull(result.stale().prediction());
+    }
+    @Test void mockCannotDriveRequiredMode(){
+        String mock="""
+            {"riskIndex":10,"reasons":["test signal"],"recommendedAction":"APPROVED","modelVersion":"mock-v1"}
+            """;
+        assertEquals("INVALID",org.junit.jupiter.api.Assertions.assertDoesNotThrow(()->remote(mock,0,Mode.REQUIRED)).status());
     }
     @Test void versionedModelRequiresBoundedProbabilityAndMatchingHistory() throws Exception {
         var valid=remote("""

@@ -28,7 +28,14 @@ class PaymentOtp {
                ObjectProvider<JavaMailSender> mail,@Value("${securepay.mail.from:securepay@localhost}") String from){
         this.db=db;this.tx=tx;this.ledger=ledger;this.hash=hash;this.mail=mail;this.from=from;
     }
-    record Delivery(String email,String code,String hashed) {}
+    record PaymentDetails(String amount,String sender,String recipient,String recipientName,String time) {}
+    record Delivery(String email,String code,String hashed,PaymentDetails payment) {}
+    private static Instant instant(Object value){
+        if(value instanceof java.sql.Timestamp t) return t.toInstant();
+        if(value instanceof OffsetDateTime t) return t.toInstant();
+        if(value instanceof Instant t) return t;
+        throw new IllegalStateException("Unsupported database timestamp type");
+    }
     private Map<String,Object> lock(String owner,String id){
         db.queryForList("select id from sp_user where id=? for update",owner);
         var rows=db.queryForList("select owner_id,status,decision from sp_transfer where id=? for update",id);
@@ -45,7 +52,7 @@ class PaymentOtp {
             lock(owner,id);
             var now=OffsetDateTime.now(ZoneOffset.UTC);
             var rows=db.queryForList("select sent_at from sp_payment_otp where transfer_id=?",id);
-            if(!rows.isEmpty() && ((OffsetDateTime)rows.getFirst().get("sent_at")).isAfter(now.minusSeconds(60)))
+            if(!rows.isEmpty() && instant(rows.getFirst().get("sent_at")).isAfter(now.minusSeconds(60).toInstant()))
                 throw new ResponseStatusException(TOO_MANY_REQUESTS,"Wait 60 seconds before requesting another code.");
             String code=String.format(java.util.Locale.ROOT,"%06d",random.nextInt(1000000));
             String hashed=hash.encode(code);
@@ -53,13 +60,35 @@ class PaymentOtp {
             db.update("insert into sp_payment_otp(transfer_id,code_hash,expires_at,sent_at) values(?,?,?,?)",
                 id,hashed,now.plusMinutes(5),now);
             String email=db.queryForObject("select email from sp_user where id=?",String.class,owner);
+            var payment=db.queryForObject("""
+                select t.amount,t.sender,t.recipient,c.label,t.created_at
+                from sp_transfer t join sp_contact c on c.owner_id=t.owner_id and c.ref=t.recipient
+                where t.id=? and t.owner_id=?
+                """,(rs,n)->new PaymentDetails(rs.getBigDecimal(1).toPlainString(),rs.getString(2),rs.getString(3),
+                    rs.getString(4).replaceAll("[\\p{Cntrl}]"," "),
+                    rs.getObject(5,OffsetDateTime.class).withOffsetSameInstant(ZoneOffset.UTC).toString()),id,owner);
             ledger.audit(owner,id,"OTP_ISSUED","Email verification requested");
-            return new Delivery(email,code,hashed);
+            return new Delivery(email,code,hashed,payment);
         });
         try{
             var msg=new SimpleMailMessage();
             msg.setFrom(from);msg.setTo(d.email());msg.setSubject("SecurePay payment verification");
-            msg.setText("Your SecurePay verification code is "+d.code()+". It expires in 5 minutes. Never share it.");
+            var p=d.payment();
+            msg.setText("""
+                Your SecurePay verification code is %s.
+                This code expires in 5 minutes. Never share it.
+
+                Payment details
+                Amount: INR %s
+                Recipient: %s
+                Recipient reference: %s
+                From account: %s
+                Transaction ID: %s
+                Requested at (UTC): %s
+                Status: Awaiting email verification
+
+                If you did not initiate this payment, do not enter or share the code.
+                """.formatted(d.code(),p.amount(),p.recipientName(),p.recipient(),p.sender(),id,p.time()));
             sender.send(msg);
         }catch(RuntimeException ex){
             db.update("delete from sp_payment_otp where transfer_id=? and code_hash=?",id,d.hashed());
@@ -74,7 +103,7 @@ class PaymentOtp {
             if(rows.isEmpty()) return false;
             var r=rows.getFirst();
             if((Boolean)r.get("used") || ((Number)r.get("attempts")).intValue()>=5 ||
-                !((OffsetDateTime)r.get("expires_at")).isAfter(OffsetDateTime.now(ZoneOffset.UTC))) return false;
+                !instant(r.get("expires_at")).isAfter(Instant.now())) return false;
             if(!hash.matches(code,(String)r.get("code_hash"))){
                 db.update("update sp_payment_otp set attempts=attempts+1 where transfer_id=?",id);
                 return false;

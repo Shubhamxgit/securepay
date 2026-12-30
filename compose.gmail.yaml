@@ -1,0 +1,11 @@
+services:
+  app:
+    environment:
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: "587"
+      SMTP_USERNAME: ${GMAIL_SENDER:?Run configure-gmail.ps1 first}
+      SMTP_PASSWORD: ${GMAIL_APP_PASSWORD:?Run configure-gmail.ps1 first}
+      SMTP_AUTH: "true"
+      SMTP_STARTTLS: "true"
+      SMTP_FROM: ${GMAIL_SENDER:?Run configure-gmail.ps1 first}
+      SECUREPAY_DEMO_INBOX_URL: ""

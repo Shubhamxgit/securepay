@@ -55,9 +55,9 @@ function auth(register){
   <p>Send fictional funds, inspect the rules behind each decision and follow a transfer through review.</p>
   <div class="paths">Approve · Confirm · Hold · Reject</div></section>
   <section class="card"><h2>${register?"Open a demo wallet":"Sign in"}</h2>
-  <p class="muted">Use fictional details and a unique demo password.</p>
+  <p class="muted">Use a unique demo password. For Gmail delivery, register with an email address you can access.</p>
   <form id="auth">${register?nameInput:""}
-  <label>Email<input name="email" type="email" required autocomplete="username" maxlength="254"></label>
+  <label>Email<input name="email" type="email" required autocomplete="username" maxlength="254" ${register?'placeholder="your-name@example.test"':""}></label>
   <label>Password<input type="password" name="password" required minlength="10" maxlength="72" autocomplete="${register?"new-password":"current-password"}" placeholder="At least 10 characters"></label>
   ${button(register?"Create wallet":"Sign in")}</form>
   <p><a href="${register?"#login":"#register"}">${register?"Back to sign in":"Create a demo wallet"}</a></p></section></div>`;
@@ -82,15 +82,14 @@ function table(items){
 function evidence(t){
   if(!t.assessment || incoming(t))return "";
   const e=JSON.parse(t.assessment), p=e.prediction, f=e.features;
-  const fixture=p?.modelVersion==="securepay-behaviour-v2-classroom";
   const status={UNAVAILABLE:"Scoring unavailable",STALE:"History changed before settlement",INVALID:"Invalid scoring response",DISABLED:"Rules only"};
   return `<section class="explain"><div class="eyebrow">${esc(e.mode)} · ${e.latencyMs} ms</div>
-    ${p?`<h3>${p.fraudProbabilityPct!=null?(fixture?"Classroom scenario · ":"Estimated fraud probability · ")+esc(p.fraudProbabilityPct)+"%":"Risk index · "+esc(p.riskIndex)+" / 100"}</h3>
+    ${p?`<h3>${p.fraudProbabilityPct!=null?"Estimated fraud probability · "+esc(p.fraudProbabilityPct)+"%":"Risk index · "+esc(p.riskIndex)+" / 100"}</h3>
     <meter aria-label="Risk score" min="0" max="100" value="${p.fraudProbabilityPct??p.riskIndex}"></meter>
-    <small>${fixture?"Fixed test score. No ML inference.":p.fraudProbabilityPct!=null?"Calibrated on synthetic benchmark data.":"Index on a 100-point scale."} ${esc(p.modelVersion)}</small>
+    <small>${p.fraudProbabilityPct!=null?"Calibrated on synthetic benchmark data.":"Index on a 100-point scale."} ${esc(p.modelVersion)}</small>
     <ul>${p.reasons.map(r=>`<li>${esc(r)}</li>`).join("")}</ul>
     ${p.observations?.length?`<small>History observations</small><ul>${p.observations.map(r=>`<li>${esc(r)}</li>`).join("")}</ul>`:""}
-    <p>Assessment recommendation · ${esc(p.recommendedAction)}</p>`:`<p>${esc(status[e.status]||"No assessment")}</p>`}
+    <p>Model recommendation · ${esc(p.recommendedAction)}</p>`:`<p>${esc(status[e.status]||"No assessment")}</p>`}
     <small>At scoring time · ${f.historyCount} prior payments · ${f.priorRecipient} to this recipient${f.historyCount?" · Average "+money(f.meanAmount):""}</small>
     <p>${e.mode==="SHADOW"?"Only Java rules determined this decision.":e.mode==="REQUIRED"?"Uncertain assessments require review.":"Java rules only."}</p></section>`;
 }
@@ -147,10 +146,11 @@ function details(t){
   const band=["WARN","OTP","REJECT","APPROVE"].includes(t.decision) && t.status!=="COMPLETED" && !(t.status==="REJECTED" && t.decision!=="REJECT");
   $("dialog div").innerHTML=`<h2>${admin()?"Review held payment":"Payment details"}</h2>${state(t)}
     <div class="amount">${money(t.amount)}</div>
-    <div class="note">${incoming(t)?"Incoming transfer":band?({WARN:"Warning · Check the recipient and amount before continuing.",OTP:"Email verification required. No funds have moved.",REJECT:"Payment blocked above 80%. No funds moved.",APPROVE:"Payment approved."}[t.decision]):`<strong>Rule score ${t.score}/100 · ${esc(t.policy)}</strong><p>${esc(t.reasons)}</p>Initial decision · ${t.decision.replaceAll("_"," ")}`}</div>
+    <div class="note">${incoming(t)?"Incoming transfer":t.policy==="demo-history"?esc(t.reasons):band?({WARN:"Warning · Check the recipient and amount before continuing.",OTP:"Email verification required. No funds have moved.",REJECT:"Payment blocked by the payment policy. No funds moved.",APPROVE:"Payment approved."}[t.decision]):`<p>${esc(t.reasons)}</p>Initial decision · ${esc(t.decision.replaceAll("_"," "))}`}
+    ${t.policy==="model-context-v2"?`<p>${esc(t.reasons)}</p>`:""}</div>
     ${evidence(t)}<dl><dt>From</dt><dd>${esc(t.accountReference)}</dd><dt>To</dt><dd>${esc(t.beneficiaryReference)}</dd>
     <dt>Time</dt><dd>${date(t.createdAt)}</dd><dt>Transaction ID</dt><dd>${t.id}</dd></dl>
-    ${needsOtp?`<p>Enter the six-digit code sent to your registered email.</p>
+    ${needsOtp?`<p>Enter the six-digit code for ${esc(user.email)}.</p>
     <form id="otp-form"><label>Email code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>
     <button class="primary">Verify and pay</button></form><button id="resend-otp" class="secondary">Send another code</button>`:
     decision?`<form id="decision">${admin()?'<label>Review reason<input required name="reason" maxlength="80"></label>':warning?'<p>Only continue if you recognize this payment.</p>':'<p>Simulated verification. Confirm only if you intended this transfer.</p>'}
@@ -166,7 +166,8 @@ function details(t){
       try{await api("payments/"+t.id+"/otp",{});notify("Code sent.");}
       catch(e){$("#issue").textContent=e.message;}
     };
-    if(t.emailStatus==="RETRY_AVAILABLE")$("#issue").textContent="Check your inbox or request a new code after 60 seconds.";
+    if(t.emailStatus==="RETRY_AVAILABLE")$("#issue").textContent="A code was recently requested. Check your inbox or request another after 60 seconds.";
+    if(t.emailStatus==="DELIVERY_FAILED")$("#issue").textContent="Email delivery failed. Check the mail configuration and request another code.";
   }
   if(decision && !needsOtp)bind("#decision",async(data,action)=>{
     const result=await api(admin()?"admin/fraud-cases/"+t.id:"payments/"+t.id+"/verify",{...data,action},admin()?"PATCH":"POST");
@@ -201,6 +202,20 @@ function manage(isAccount){
     notify("Saved.");await render();
   });
 }
+function reviewerManagement(items){
+  main.innerHTML=title("Reviewers","Reviewers can approve or reject held payments and manage reviewer accounts.")+
+    `<div class="grid"><section class="card"><h2>Reviewer accounts</h2>
+    ${items.map(r=>`<div class="item"><h3>${esc(r.name)}</h3><span class="muted">${esc(r.email)}</span></div>`).join("")||empty("No reviewers found.")}</section>
+    <section class="card"><h2>Add reviewer</h2><form id="reviewer-entry">${nameInput}
+    <label>Email<input name="email" type="email" required maxlength="254" autocomplete="off"></label>
+    <label>Reviewer password<input name="password" type="password" required minlength="12" maxlength="72" autocomplete="new-password"></label>
+    <p class="muted">Use a unique password of at least 12 characters. Share it securely with the reviewer.</p>
+    ${button("Create reviewer")}</form></section></div>`;
+  bind("#reviewer-entry",async data=>{
+    await api("admin/reviewers",data);
+    notify("Reviewer created.");await render();
+  });
+}
 function payment(){
   const params=new URLSearchParams(location.hash.split("?")[1]);
   function options(items,key){
@@ -214,13 +229,16 @@ function payment(){
   <aside class="card"><div class="eyebrow">Rules v1</div><h2>What happens next?</h2>
   <p>Amount, recipient history and recent activity determine whether a payment goes through, needs confirmation, waits for review or is rejected.</p>
   <small>Illustrative rules only. Scores are not fraud probabilities.</small></aside></div>`;
-  if(location.port==="8083"){
-    $("main aside").innerHTML=`<div class="eyebrow">Classroom simulation</div><h2>Choose a test payment</h2>
-      <p>₹350 · 35% · Approved</p><p>₹550 · 55% · Warning</p><p>₹650 · 65% · Email code</p>
-      <p>₹750 · 75% · Email code</p><p>₹850 · 85% · Blocked</p>
-      <p>Fixed classroom scores. Other amounts use 10%.</p>
-      <a target="_blank" rel="noopener" href="http://127.0.0.1:8026">Open local demo inbox ↗</a>`;
-  }else scanner();
+  if(user.riskMode==="REQUIRED"){
+    const {warnFrom,otpFrom,otpThrough}=user.paymentBands;
+    $("main aside").innerHTML=`<div class="eyebrow">Live model scoring</div><h2>How the payment is assessed</h2>
+      <p>The model evaluates the amount together with your prior spending and recent activity. Open the receipt to see the score and reasons.</p>
+      <p>Scores below ${warnFrom}% normally approve. Scores from ${warnFrom}% to below ${otpFrom}% normally ask for confirmation. Scores from ${otpFrom}% through ${otpThrough}% normally require an email code.</p>
+      <p>History can reduce the verification needed for regular spending. Above ${otpThrough}%, blocking also requires rapid activity, a new recipient and an unusually large amount. Otherwise the payment gets confirmation or email verification.</p>
+      <p>Estimates are calibrated on synthetic data. Open the receipt for the decision reason.</p>
+      ${user.demoInboxUrl?`<a target="_blank" rel="noopener" href="${esc(user.demoInboxUrl)}">Open local demo inbox ↗</a>`:""}`;
+  }
+  scanner();
   if(!$("#payment"))return;
   bind("#payment",async d=>{
     const slot="pending:"+user.email;
@@ -248,7 +266,7 @@ async function render(){
     const current=await api("users/me");
     if(v!==version)return;
     user=current;
-    const links=admin()?{dashboard:"Review queue",audit:"Audit log"}:{dashboard:"Overview",accounts:"Accounts",beneficiaries:"Recipients",pay:"Payments",history:"History",insights:"Insights",notifications:"Notifications"};
+    const links=admin()?{dashboard:"Review queue",reviewers:"Reviewers",audit:"Audit log"}:{dashboard:"Overview",accounts:"Accounts",beneficiaries:"Recipients",pay:"Payments",history:"History",insights:"Insights",notifications:"Notifications"};
     if(!links[page] || !Object.hasOwn(links,page)){location.hash="dashboard";return}
     $("#identity").textContent=user.name+" · "+user.email;
     nav.innerHTML=Object.entries(links).map(([id,text])=>`<a href="#${id}" ${page===id?'class="active" aria-current="page"':""}>${text}</a>`).join("");
@@ -256,6 +274,9 @@ async function render(){
       const items=await api(admin()?"admin/audit":"notifications");
       if(v!==version)return;
       main.innerHTML=title(links[page],admin()?"Latest 100 recorded events.":"Your payment updates.")+`<section class="card">${items.map(n=>`<div class="item"><h3>${esc(n.message||n.event)}</h3>${admin()?`<p>${esc(n.detail)} · Actor ${esc(n.actor)}</p>`:""}<small>${date(n.createdAt)} · ${esc(n.transactionId||"Access check")}</small></div>`).join("")||empty("No activity yet.")}</section>`;return;
+    }
+    if(admin() && page==="reviewers"){
+      const items=await api("admin/reviewers");if(v===version)reviewerManagement(items);return;
     }
     if(admin()){
       const pending=await api("admin/fraud-cases");if(v!==version)return;

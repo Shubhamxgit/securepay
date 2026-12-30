@@ -21,13 +21,15 @@ services:
     build:
       context: .
       dockerfile: fraud-service/Dockerfile
+    ports:
+      - "127.0.0.1:8000:8000"
     mem_limit: 1g
     read_only: true
     tmpfs:
       - /tmp
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
-      RISK_SCORER: ${RISK_SCORER:-auto}
+      RISK_SCORER: ${RISK_SCORER:-model}
       RISK_MODEL_PATH: /models/selected.joblib
       ML_CODE_DIR: /service/mlcore
       MPLCONFIGDIR: /tmp/matplotlib
@@ -50,7 +52,8 @@ services:
       SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
       SMTP_FROM: ${SMTP_FROM:-securepay@localhost}
       RISK_URL: http://risk:8000
-      RISK_MODE: ${RISK_MODE:-SHADOW}
+      RISK_MODE: ${RISK_MODE:-REQUIRED}
+      SECUREPAY_DEMO_INBOX_URL: http://127.0.0.1:8025
       RISK_TIMEOUT_MS: "1500"
       SPRING_PROFILES_ACTIVE: postgres
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/securepay

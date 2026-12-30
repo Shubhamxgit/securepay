@@ -6,7 +6,7 @@ Run the wallet with Docker Compose from the repository root. The wallet listens 
 
 Train and finalize the Handbook candidate using [securepay-ml](../securepay-ml/README.md). Place the trusted `selected.joblib` and `feature-schema.json` in `securepay-ml/models/`, then rebuild the risk image. Only load artifacts from a trusted training run.
 
-The Compose default `RISK_SCORER=auto` loads the selected model when present and otherwise runs the existing mock. Set `RISK_SCORER=model` to require the artifact. A requested model that fails to load makes `/ready` and assessment unavailable. Set `RISK_SCORER=mock` for the original demonstration.
+Both Compose stacks require the trained model by default. An absent or incompatible artifact makes `/ready` and assessment unavailable. The explicit `RISK_SCORER=mock` mode remains available for scorer tests and shadow diagnostics. Java rejects mock responses for required-mode payment decisions.
 
 `GET /health` reports process status. `GET /ready` checks the requested scorer. `POST /v1/assess` accepts aggregate wallet-v2 features. See [OpenAPI](risk-openapi.json).
 
@@ -16,7 +16,7 @@ The response includes model and feature versions, a risk index, optional calibra
 
 ## Decisions and failure handling
 
-`RISK_MODE=RULES` skips scoring. `SHADOW` records the assessment while Java rules decide. `REQUIRED` can request verification for a current valid recommendation. Missing, stale or invalid predictions and model hold or rejection recommendations require review unless Java already rejects the payment. Keep benchmark models in shadow mode for evaluation.
+`RISK_MODE=RULES` skips scoring. `SHADOW` records the assessment while Java rules decide. `REQUIRED` applies the [history-aware payment policy](email-risk-policy.md) to a current valid probability. Missing, stale or invalid probabilities require review. The original model score and the policy decision are retained separately. Keep benchmark models in shadow mode for evaluation.
 
 Java calls the scorer before opening the settlement transaction. It locks and rechecks eligibility, balance, idempotency and relevant history before settlement. Held and rejected payments do not move balances. Timeouts are bounded by `RISK_TIMEOUT_MS`, which defaults to 1500. Review and confirmation remain Java operations.
 

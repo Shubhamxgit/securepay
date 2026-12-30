@@ -29,8 +29,8 @@ if phishing_path.is_file():
         phishing_model = joblib.load(phishing_path)
     except Exception:
         phishing_model = None
-scorer_mode = os.environ.get("RISK_SCORER", "auto")
-if scorer_mode == "model" or (scorer_mode == "auto" and Path(model_path).is_file()):
+scorer_mode = os.environ.get("RISK_SCORER", "model")
+if scorer_mode != "mock":
     try:
         sys.path.insert(0, ml_code)
         from serve_model import Scorer

@@ -23,15 +23,17 @@ Use fictional details only. The app binds its published port to localhost. Keep 
 
 Run `Present.cmd` once to generate `Access.local.txt`, then run `Classroom.cmd` and open [the classroom app](http://127.0.0.1:8083). Ananya (`ananya@securepay.invalid`) and Rohan (`rohan@securepay.invalid`) use the Customer password from the local file. The admin (`reviewer@securepay.invalid`) uses the Reviewer password. Both customers have starting balances, each other as saved recipients, and sample transfer history. The admin queue starts with one payment awaiting review. Restarting the disposable classroom container resets the data.
 
-Sign in as Ananya, open Make a payment, and send one of these amounts to Rohan. The percentage is a fixed classroom test value. The [local demo inbox](http://127.0.0.1:8026) receives the verification codes.
+Sign in as Ananya, open Payments, and send a simulated payment to Rohan. Open the receipt to show the trained wallet model’s estimate and reasons. The [history-aware payment policy](docs/email-risk-policy.md) uses the model estimate with safeguards for regular spending and rapid anomalous activity. The same amount can receive different decisions as history changes. The [local demo inbox](http://127.0.0.1:8026) receives any verification codes.
 
-| Amount | Classroom fraud chance | Result |
-| --- | ---: | --- |
-| ₹350 | 35% | Approved |
-| ₹550 | 55% | Warning and confirmation |
-| ₹650 | 65% | Email verification code |
-| ₹750 | 75% | Email verification code |
-| ₹850 | 85% | Blocked |
+The scorer is calibrated on synthetic wallet benchmark data. BankSim is an offline evaluation with its own feature schema.
+
+### Send demo OTPs to Gmail
+
+The default wallet uses local Mailpit. To deliver codes to the registered user's real email, enable 2-Step Verification on the Gmail sender account and create a [Google app password](https://myaccount.google.com/apppasswords). Google may restrict app passwords for some accounts. See [Google's app password help](https://support.google.com/accounts/answer/185833).
+
+From PowerShell in the project directory, run ` .\configure-gmail.ps1 ` (without the surrounding spaces). Enter the Gmail sender address and the app password at the private prompt. Use the generated app password, never your normal Google password. The script recreates the app container and preserves the database. SMTP credentials remain accessible to anyone with Docker access. Revoke the app password when finished.
+
+Open http://127.0.0.1:8082 and register a new wallet using your actual Gmail address. Add another demo user's account reference as a recipient. When the model selects email verification, check Gmail (including Spam), then enter the code in SecurePay. Existing `@securepay.invalid` demo users cannot receive real email. The sender and recipient may be the same Gmail address. To return to Mailpit, recreate the app with the usual Compose configuration and without `compose.gmail.yaml`.
 
 ~~~powershell
 docker compose --env-file .env.wallet ps

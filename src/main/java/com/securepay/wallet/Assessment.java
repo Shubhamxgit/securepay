@@ -32,7 +32,7 @@ class Assessment {
                       String riskLevel, Long historyCount, List<String> observations) {}
     record Evidence(String featureVersion, Mode mode, String status, Features features, Prediction prediction, long latencyMs) {
         boolean needsHold(){
-            return mode==Mode.REQUIRED && (prediction==null || !prediction.recommendedAction().equals("APPROVED"));
+            return mode==Mode.REQUIRED && (prediction==null || prediction.fraudProbabilityPct()==null);
         }
         Evidence stale(){return new Evidence(featureVersion,mode,"STALE",features,null,latencyMs);}
     }
@@ -135,7 +135,7 @@ class Assessment {
         String status="UNAVAILABLE";
         try{
             var result=post("/v1/assess",f,Prediction.class);
-            boolean versionOk=result!=null && ("mock-v1".equals(result.modelVersion()) && result.fraudProbabilityPct()==null ||
+            boolean versionOk=result!=null && (mode==Mode.SHADOW && "mock-v1".equals(result.modelVersion()) && result.fraudProbabilityPct()==null ||
                 result.modelVersion()!=null && result.modelVersion().startsWith("securepay-behaviour-v2-") &&
                 "wallet-v2".equals(result.featureVersion()) && Objects.equals(result.historyCount(),f.historyCount()) &&
                 result.riskLevel()!=null && Set.of("LOW","MEDIUM","HIGH","VERY_HIGH").contains(result.riskLevel()) &&

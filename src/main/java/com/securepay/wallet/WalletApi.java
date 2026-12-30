@@ -6,6 +6,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
+import jakarta.validation.Valid;
 import static org.springframework.http.HttpStatus.*;
 import static com.securepay.wallet.Ledger.*;
 
@@ -16,7 +18,8 @@ class WalletApi {
     private final Ledger ledger;
     private final Assessment service;
     private final PaymentOtp otp;
-    WalletApi(JdbcTemplate db,Ledger ledger,Assessment service,PaymentOtp otp){this.otp=otp;this.service=service;this.db=db;this.ledger=ledger;}
+    private final Identity identity;
+    WalletApi(JdbcTemplate db,Ledger ledger,Assessment service,PaymentOtp otp,Identity identity){this.otp=otp;this.service=service;this.db=db;this.ledger=ledger;this.identity=identity;}
     record Entry(String name,String reference){}
     record Review(String action,String reason){}
     private String actor(Authentication auth,boolean admin){
@@ -71,7 +74,7 @@ class WalletApi {
         var result=ledger.submit(owner,key,p);
         if("OTP".equals(result.get("decision")) && "VERIFY".equals(result.get("status"))){
             try {otp.send(owner,(String)result.get("id"));result.put("emailStatus","SENT");}
-            catch(ResponseStatusException ex){result.put("emailStatus","RETRY_AVAILABLE");}
+            catch(ResponseStatusException ex){result.put("emailStatus",ex.getStatusCode().value()==429?"RETRY_AVAILABLE":"DELIVERY_FAILED");}
         }
         return result;
     }
@@ -120,6 +123,22 @@ class WalletApi {
             select message as "message",transfer_id as "transactionId",created_at as "createdAt"
             from sp_notice where delivered_at is not null and owner_id=? order by id desc
             """,actor(auth,false));
+    }
+    @GetMapping("/admin/reviewers")
+    List<?> reviewers(Authentication auth){
+        actor(auth,true);
+        return db.queryForList("""
+            select display_name as "name",email as "email",created_at as "createdAt"
+            from sp_user where user_role='ADMIN' order by display_name,email
+            """);
+    }
+    @PostMapping("/admin/reviewers") @Transactional
+    Map<String,String> addReviewer(Authentication auth,@Valid @RequestBody Identity.Credentials c){
+        String actor=actor(auth,true);
+        if(c.password().length()<12) throw new ResponseStatusException(BAD_REQUEST,"Reviewer passwords need at least 12 characters.");
+        String id=identity.create(c.name(),c.email(),c.password(),"ADMIN");
+        ledger.audit(actor,null,"REVIEWER_CREATED","Created reviewer "+id);
+        return Map.of("id",id);
     }
     @GetMapping("/admin/fraud-cases")
     List<?> queue(Authentication auth){

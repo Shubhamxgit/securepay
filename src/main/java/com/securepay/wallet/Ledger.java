@@ -59,6 +59,14 @@ public class Ledger {
             owner,p.beneficiaryReference()).isEmpty()) throw missing();
         return rows;
     }
+    private PaymentContextPolicy.Context paymentContext(String owner,Payment p,Assessment.Features features,OffsetDateTime now){
+        var history=db.query("""
+            select amount,recipient,settled_at from sp_transfer
+            where owner_id=? and status='COMPLETED' and settled_at>=? and settled_at<?
+            """,(rs,n)->new PaymentContextPolicy.Event(rs.getBigDecimal(1),rs.getString(2),
+                rs.getObject(3,OffsetDateTime.class)),owner,now.minusDays(35),now);
+        return PaymentContextPolicy.context(p.amount(),p.beneficiaryReference(),now,history,features);
+    }
     void audit(String actor,String tx,String event,String detail){
         db.update("insert into sp_audit(actor,transfer_id,event_type,detail) values(?,?,?,?)",actor,tx,event,detail);
     }
@@ -125,36 +133,33 @@ public class Ledger {
             """,tx,owner,key,p.accountReference(),p.beneficiaryReference(),p.amount());
         audit(owner,tx,"INITIATED","Request accepted");
         move(owner,tx,"FRAUD_CHECK","Evaluating rules-v1");
-        var current=service.features(owner,p.beneficiaryReference(),p.amount(),OffsetDateTime.now(ZoneOffset.UTC));
+        var now=OffsetDateTime.now(ZoneOffset.UTC);
+        var current=service.features(owner,p.beneficiaryReference(),p.amount(),now);
         var previous=evidence.features();
         if(current.historyCount()!=previous.historyCount() || current.recent10m()!=previous.recent10m() ||
            current.count24h()!=previous.count24h() || current.count7d()!=previous.count7d() ||
            current.count30d()!=previous.count30d() || current.count1h()!=previous.count1h() ||
            !Objects.equals(current.timestamp()/3600,previous.timestamp()/3600)) evidence=evidence.stale();
-        Risk risk=assess(current);
+        Risk risk=evidence.mode()==Assessment.Mode.REQUIRED
+            ? new Risk(0,"ON_HOLD","A usable model estimate is required. Assessment status: "+evidence.status())
+            : assess(current);
         String band=null;
         var prediction=evidence.prediction();
         if(evidence.mode()==Assessment.Mode.REQUIRED && "OK".equals(evidence.status()) &&
            prediction!=null && prediction.fraudProbabilityPct()!=null){
-            band=PaymentBands.classify(prediction.fraudProbabilityPct()).name();
+            var decision=PaymentContextPolicy.decide(prediction.fraudProbabilityPct(),paymentContext(owner,p,current,now));
+            band=decision.band().name();
             String action=switch(band){
                 case "WARN", "OTP" -> "VERIFY";
                 case "REJECT" -> "REJECTED";
                 default -> "APPROVED";
             };
-            risk=new Risk(risk.score(),action,"Model probability policy: "+band);
-        }
-        if(band==null && evidence.needsHold() && !"REJECTED".equals(risk.decision())){
-            // Verification is permitted only for a valid, current recommendation.
-            // Model rejection is escalated to a human reviewer.
-            String decision=evidence.prediction()!=null && "VERIFY".equals(evidence.prediction().recommendedAction())
-                && ("APPROVED".equals(risk.decision()) || "VERIFY".equals(risk.decision()))
-                ? "VERIFY" : "ON_HOLD";
-            risk=new Risk(risk.score(),decision,risk.reasons()+" • Assessment requires review ("+evidence.status()+")");
+            risk=new Risk(prediction.riskIndex(),action,"Context policy: "+band+". "+decision.reason());
         }
         db.update("update sp_transfer set assessment=? where id=?",service.encode(evidence),tx);
         audit(owner,tx,"ASSESSMENT",evidence.mode()+" / "+evidence.status());
-        db.update("update sp_transfer set score=?,reasons=?,decision=? where id=?",risk.score(),risk.reasons(),band==null?risk.decision():band,tx);
+        db.update("update sp_transfer set score=?,reasons=?,policy=?,decision=? where id=?",risk.score(),risk.reasons(),
+            evidence.mode()==Assessment.Mode.REQUIRED?"model-context-v2":"rules-v1",band==null?risk.decision():band,tx);
         finish(owner,owner,tx,p,risk.decision(),risk.reasons(),accounts);
         return view(tx);
     }

@@ -30,6 +30,8 @@ public class Identity {
     private final BCryptPasswordEncoder hash;
     private final JwtEncoder encoder;
     private final String dummy;
+    @Value("${RISK_MODE:RULES}") private Assessment.Mode riskMode;
+    @Value("${securepay.demo.inbox.url:}") private String demoInboxUrl;
     Identity(JdbcTemplate db, BCryptPasswordEncoder hash, JwtEncoder encoder) {
         this.db=db; this.hash=hash; this.encoder=encoder;
         dummy=hash.encode(UUID.randomUUID().toString());
@@ -51,7 +53,7 @@ public class Identity {
         if(password.getBytes(StandardCharsets.UTF_8).length>72)
             throw new IllegalArgumentException("Use a password of at most 72 UTF-8 bytes.");
     }
-    private String create(String name,String email,String password,String role){
+    String create(String name,String email,String password,String role){
         validate(password);
         String uid=id();
         db.update("insert into sp_user(id,email,display_name,password_hash,user_role) values(?,?,?,?,?)",
@@ -74,24 +76,51 @@ public class Identity {
                 db.update("insert into sp_contact(owner_id,ref,label) values(?,?,?)",customer,to,"Rohan Mehta");
                 if (classroom) {
                     db.update("insert into sp_contact(owner_id,ref,label) values(?,?,?)",recipient,from,"Ananya Sharma");
-                    classroomTransfer(customer,from,to,"240.00","COMPLETED","APPROVED",15,3);
-                    classroomTransfer(customer,from,to,"380.00","COMPLETED","APPROVED",20,2);
-                    classroomTransfer(recipient,to,from,"120.00","COMPLETED","APPROVED",15,1);
-                    classroomTransfer(customer,from,to,"2800.00","ON_HOLD","ON_HOLD",70,1);
+                    Map<String,DemoWallet> wallets=new HashMap<>();
+                    wallets.put("ananya",new DemoWallet(customer,from));
+                    wallets.put("rohan",new DemoWallet(recipient,to));
+                    demoRows("wallet-recipients.csv").forEach(fields->{
+                        String name=fields[1];
+                        String owner=create(name,fields[0]+"@securepay.invalid",password,"USER");
+                        String ref=account(db,owner,"Savings",new BigDecimal(fields[2]));
+                        wallets.put(fields[0],new DemoWallet(owner,ref));
+                        db.update("insert into sp_contact(owner_id,ref,label) values(?,?,?)",customer,ref,name);
+                        db.update("insert into sp_contact(owner_id,ref,label) values(?,?,?)",owner,from,"Ananya Sharma");
+                    });
+                    seedClassroomHistory(wallets);
                 }
             });
         };
     }
-    private void classroomTransfer(String owner,String from,String to,String value,String status,
-                                   String decision,int score,int daysAgo){
+    private record DemoWallet(String owner,String ref){}
+    private static java.util.stream.Stream<String[]> demoRows(String file){
+        try {
+            return new org.springframework.core.io.ClassPathResource("demo/"+file)
+                .getContentAsString(StandardCharsets.UTF_8).lines().skip(1)
+                .filter(row->!row.isBlank()).map(row->row.split(","));
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("Unable to load classroom seed data",e);
+        }
+    }
+    private void seedClassroomHistory(Map<String,DemoWallet> wallets){
+        var now=java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC);
+        demoRows("wallet-history.csv").forEach(fields->{
+            DemoWallet from=Objects.requireNonNull(wallets.get(fields[0]),"Unknown demo sender");
+            DemoWallet to=Objects.requireNonNull(wallets.get(fields[1]),"Unknown demo recipient");
+            classroomTransfer(from.owner(),from.ref(),to.ref(),new BigDecimal(fields[2]),
+                fields[3],now.minusHours(Long.parseLong(fields[4])));
+        });
+    }
+    private void classroomTransfer(String owner,String from,String to,BigDecimal amount,String status,
+                                   java.time.OffsetDateTime timestamp){
         String transfer=id();
-        BigDecimal amount=new BigDecimal(value);
-        var timestamp=java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).minusDays(daysAgo);
         db.update("""
             insert into sp_transfer(id,owner_id,request_key,sender,recipient,amount,status,score,reasons,policy,decision,created_at)
-            values(?,?,?,?,?,?,?,?,?,'classroom-fixture',?,?)
-            """,transfer,owner,"classroom-"+transfer,from,to,amount,status,score,"Sample classroom transaction",decision,timestamp);
+            values(?,?,?,?,?,?,?,0,?,'demo-history',?,?)
+            """,transfer,owner,"classroom-"+transfer,from,to,amount,status,
+            "Imported demo record. No model assessment was recorded.",status,timestamp);
         if ("COMPLETED".equals(status)) {
+            db.update("update sp_transfer set settled_at=? where id=?",timestamp,transfer);
             db.update("update sp_account set balance=balance-? where ref=?",amount,from);
             db.update("update sp_account set balance=balance+? where ref=?",amount,to);
         }
@@ -111,7 +140,8 @@ public class Identity {
     }
     @PostMapping("/auth/register") @Transactional @ResponseStatus(CREATED)
     public Map<String,String> register(@Valid @RequestBody Credentials c){
-        if(c.email().toLowerCase(Locale.ROOT).endsWith("@securepay.invalid")) throw new ResponseStatusException(CONFLICT);
+        if(c.email().toLowerCase(Locale.ROOT).endsWith("@securepay.invalid"))
+            throw new ResponseStatusException(CONFLICT,"Use a fictional email such as your-name@example.test. The securepay.invalid domain is reserved for demo accounts.");
         String uid=create(c.name(),c.email(),c.password(),"USER");
         return Map.of("reference",account(db,uid,"Savings",new BigDecimal("100000.00")));
     }
@@ -128,7 +158,11 @@ public class Identity {
     }
     @GetMapping("/users/me")
     Map<String,Object> me(Authentication user){
-        return db.queryForMap("select display_name as \"name\",email as \"email\",user_role as \"role\" from sp_user where id=?",user.getName());
+        var profile=db.queryForMap("select display_name as \"name\",email as \"email\",user_role as \"role\" from sp_user where id=?",user.getName());
+        profile.put("riskMode",riskMode.name());
+        profile.put("demoInboxUrl",demoInboxUrl);
+        profile.put("paymentBands",Map.of("warnFrom",PaymentBands.WARN_FROM,"otpFrom",PaymentBands.OTP_FROM,"otpThrough",PaymentBands.OTP_THROUGH));
+        return profile;
     }
 }
 
@@ -139,7 +173,9 @@ class SafeErrors {
         return ResponseEntity.status(e.getStatusCode()).body(Map.of("message",Objects.requireNonNullElse(e.getReason(),"Request unavailable.")));
     }
     @ExceptionHandler(DataIntegrityViolationException.class)
-    @ResponseStatus(CONFLICT) Map<String,String> conflict(){
+    @ResponseStatus(CONFLICT) Map<String,String> conflict(DataIntegrityViolationException e){
+        if (e.getMostSpecificCause() instanceof java.sql.SQLException sql)
+            org.slf4j.LoggerFactory.getLogger(SafeErrors.class).warn("Wallet data constraint rejected a write (SQL state {}, code {})",sql.getSQLState(),sql.getErrorCode());
         return Map.of("message","Record already exists or conflicts with stored data.");
     }
     @ExceptionHandler({IllegalArgumentException.class,MethodArgumentNotValidException.class,HttpMessageNotReadableException.class,

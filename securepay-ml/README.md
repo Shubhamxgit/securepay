@@ -65,7 +65,7 @@ In the binary experiment metrics, `legitimate_hold_rate` denotes the fraction of
 
 Open `SecurePay_Fraud_Detection.ipynb` in Colab. Drive saving is enabled by default. Optional cells control resampling, extra models, BankSim and neural runs. Download the model and results archives from the final cell. Keep model artifacts private and trusted.
 
-Copy `selected.joblib` and `feature-schema.json` into `securepay-ml/models/`. Run Compose from the repository root with the usual wallet setup. The risk container loads the selected model when present. Set `RISK_SCORER=model` to require it, or `RISK_SCORER=mock` for the existing demo. Keep `RISK_MODE=SHADOW` for benchmark evaluation. A missing or incompatible explicitly requested model makes `/ready` and assessment unavailable. Java retains settlement authority and holds uncertain required-mode assessments.
+Copy `selected.joblib` and `feature-schema.json` into `securepay-ml/models/`. Run Compose from the repository root with the usual wallet setup. The risk container requires the selected model by default. `RISK_MODE=SHADOW` records model outputs without using them for decisions. `RISK_SCORER=mock` is an explicit test option whose predictions cannot drive required-mode payments. A missing or incompatible model makes `/ready` and assessment unavailable. Java retains settlement authority and holds uncertain required-mode assessments.
 
 The canonical FastAPI implementation is in the repository's `fraud-service/` directory. The entry point in `securepay-ml/fraud-service/` runs that implementation locally. Build its Dockerfile with the repository root as the build context.
 

@@ -64,6 +64,12 @@ class PaymentOtpTest {
         var message=MailConfig.last.get();
         assertNotNull(message);
         assertEquals("a@example.invalid",message.getTo()[0]);
+        assertTrue(message.getText().contains("Amount: INR 100.00"));
+        assertTrue(message.getText().contains("Recipient: B"));
+        assertTrue(message.getText().contains("Recipient reference: SP0000000000000002"));
+        assertTrue(message.getText().contains("From account: SP0000000000000001"));
+        assertTrue(message.getText().contains("Transaction ID: otp-t"));
+        assertTrue(message.getText().contains("Requested at (UTC):"));
         var matcher=java.util.regex.Pattern.compile("code is ([0-9]{6})").matcher(message.getText());
         assertTrue(matcher.find());
         String code=matcher.group(1);
@@ -82,7 +88,7 @@ class PaymentOtpTest {
         assertNotNull(message);
         var matcher=java.util.regex.Pattern.compile("code is ([0-9]{6})").matcher(message.getText());
         assertTrue(matcher.find());
-        db.update("update sp_payment_otp set expires_at=current_timestamp where transfer_id='otp-t'");
+        db.update("update sp_payment_otp set expires_at=current_timestamp - interval '1' minute where transfer_id='otp-t'");
         assertThrows(ResponseStatusException.class,()->otp.verify("otp-a","otp-t",matcher.group(1)));
         assertEquals("VERIFY",db.queryForObject("select status from sp_transfer where id='otp-t'",String.class));
     }
